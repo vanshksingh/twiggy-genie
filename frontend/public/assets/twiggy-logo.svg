@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Twiggy logo">
+  <defs>
+    <linearGradient id="twg-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF9A3E" />
+      <stop offset="50%" stop-color="#F97316" />
+      <stop offset="100%" stop-color="#DC4A0A" />
+    </linearGradient>
+    <linearGradient id="twg-leaf" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+    <linearGradient id="twg-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Brand orange app squircle -->
+  <rect width="512" height="512" rx="124" fill="url(#twg-bg)" />
+  <rect width="512" height="512" rx="124" fill="url(#twg-sheen)" />
+
+  <!-- Subtle diagonal leaf sprig hovering cleanly above the T crown -->
+  <path
+    d="M276 136 C280 94 316 68 364 68 C358 110 326 136 276 136 Z"
+    fill="url(#twg-leaf)"
+  />
+  <!-- Tiny 4-point genie spark balancing the left side -->
+  <path
+    d="M156 80 C158 94 163 99 177 101 C163 103 158 108 156 122 C154 108 149 103 135 101 C149 99 154 94 156 80 Z"
+    fill="#FFF7ED"
+    opacity="0.95"
+  />
+
+  <!-- Crisp, unmistakable rounded "T" with soft inner fillets -->
+  <path
+    d="M126 164
+       C126 150 137 139 151 139
+       L361 139
+       C375 139 386 150 386 164
+       L386 188
+       C386 202 375 213 361 213
+       L318 213
+       C304 213 294 223 294 237
+       L294 388
+       C294 409 277 426 256 426
+       C235 426 218 409 218 388
+       L218 237
+       C218 223 208 213 194 213
+       L151 213
+       C137 213 126 202 126 188 Z"
+    fill="#FFFFFF"
+  />
+</svg>

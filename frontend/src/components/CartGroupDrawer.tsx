@@ -156,7 +156,7 @@ export function CartGroupDrawer({
           {tab === 'cart' ? (
             !cart || cart.items.length === 0 ? (
               <div className="flex flex-col items-center justify-center text-center py-10">
-                <img src="/assets/genie-lamp.png" alt="Empty basket" className="h-24 w-24 object-contain animate-float" />
+                <img src="/assets/genie-biryani.png" alt="Empty basket" className="h-28 w-28 object-contain animate-float" />
                 <p className="text-sm font-semibold text-stone-800 mt-2">Your basket is empty</p>
                 <p className="text-xs text-stone-500 mt-1">Ask Genie for cravings or start a Group Order with friends!</p>
               </div>

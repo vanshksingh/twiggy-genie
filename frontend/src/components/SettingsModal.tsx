@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Check,
+  ChevronDown,
   CreditCard,
   IndianRupee,
   LogOut,
@@ -48,12 +49,15 @@ export function SettingsModal({
   const [address, setAddress] = useState(user.address);
   const [diet, setDiet] = useState<DietType>(user.diet);
   const [allergens, setAllergens] = useState<string[]>(user.allergens);
-  const [budget, setBudget] = useState(user.default_budget);
+  const [budgetText, setBudgetText] = useState(String(user.default_budget ?? 1000));
+  const parsedBudget = Number.parseInt(budgetText, 10);
+  const budget = Number.isFinite(parsedBudget) ? parsedBudget : 0;
   const [payMethod, setPayMethod] = useState<PaymentMethodId>(() => getSavedPaymentMethod());
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [errMsg, setErrMsg] = useState('');
   const [confirmClear, setConfirmClear] = useState<'chats' | 'orders' | null>(null);
+  const [showDelete, setShowDelete] = useState(false);
 
   const toggle = (a: string) => {
     setStatus('idle');
@@ -64,12 +68,20 @@ export function SettingsModal({
     setSaving(true);
     setStatus('idle');
     setErrMsg('');
+    const nextBudget = Number.parseInt(budgetText.trim(), 10);
+    if (!Number.isFinite(nextBudget) || nextBudget < 0) {
+      setStatus('error');
+      setErrMsg('Enter a valid budget amount (0 or higher).');
+      setSaving(false);
+      return;
+    }
     try {
       const updated = await apiFetch<UserProfile>(
         '/api/auth/profile',
-        { method: 'PUT', body: JSON.stringify({ city, address, diet, allergens, default_budget: budget }) },
+        { method: 'PUT', body: JSON.stringify({ city, address, diet, allergens, default_budget: nextBudget }) },
         token,
       );
+      setBudgetText(String(updated.default_budget));
       onUpdated(updated);
       setSavedPaymentMethod(payMethod);
       setStatus('saved');
@@ -167,7 +179,7 @@ export function SettingsModal({
                     <button
                       key={p}
                       type="button"
-                      onClick={() => { setBudget(p); setStatus('idle'); }}
+                      onClick={() => { setBudgetText(String(p)); setStatus('idle'); }}
                       className={`tw-press px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer ${
                         budget === p
                           ? 'bg-orange-500 border-orange-500 text-white shadow-xs'
@@ -182,10 +194,15 @@ export function SettingsModal({
               <div className="relative">
                 <IndianRupee className="h-3.5 w-3.5 text-orange-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="number"
-                  min={50}
-                  value={budget}
-                  onChange={(e) => { setBudget(Number(e.target.value)); setStatus('idle'); }}
+                  type="text"
+                  inputMode="numeric"
+                  value={budgetText}
+                  onChange={(e) => {
+                    const digitsOnly = e.target.value.replace(/[^\d]/g, '');
+                    setBudgetText(digitsOnly);
+                    setStatus('idle');
+                  }}
+                  placeholder="e.g. 1000"
                   className="tw-input pl-9 pr-3 py-2.5 text-xs font-bold"
                 />
               </div>
@@ -263,11 +280,7 @@ export function SettingsModal({
               type="button"
               onClick={save}
               disabled={saving}
-              className={`w-full rounded-2xl py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
-                status === 'saved'
-                  ? 'bg-emerald-500 text-white shadow-md shadow-emerald-200/70 transition-all duration-200'
-                  : 'tw-btn-primary'
-              }`}
+              className="tw-press w-full rounded-2xl py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105 text-white shadow-md shadow-emerald-200/70 transition-all duration-200"
             >
               {status === 'saved' ? (
                 <>
@@ -282,52 +295,70 @@ export function SettingsModal({
               )}
             </button>
 
-            {/* Clear History (Full Delete) */}
-            <div className="rounded-2xl border border-red-200/70 bg-red-50/40 p-3 space-y-2">
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-red-700">
-                <Trash2 className="h-3 w-3" /> Delete History
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={chatCount === 0}
-                  onClick={() => {
-                    if (confirmClear === 'chats') {
-                      onClearChats();
-                      setConfirmClear(null);
-                    } else {
-                      setConfirmClear('chats');
-                    }
-                  }}
-                  className={`tw-press rounded-xl border px-2.5 py-2 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
-                    confirmClear === 'chats'
-                      ? 'bg-red-600 border-red-600 text-white'
-                      : 'bg-white border-red-200 text-red-700 hover:bg-red-50'
+            {/* Collapsible Delete History Dropdown */}
+            <div className="rounded-2xl border border-stone-200/90 bg-stone-50/70 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDelete((v) => !v);
+                  setConfirmClear(null);
+                }}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-red-50/50 transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-stone-600">
+                  <Trash2 className="h-3.5 w-3.5 text-red-500" /> Manage / Delete History
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 text-stone-400 transition-transform duration-200 ${
+                    showDelete ? 'rotate-180' : ''
                   }`}
-                >
-                  <Trash2 className="h-3 w-3" />
-                  {confirmClear === 'chats' ? 'Confirm Delete' : `Clear Chats (${chatCount})`}
-                </button>
-                <button
-                  type="button"
-                  disabled={orderCount === 0}
-                  onClick={() => {
-                    if (confirmClear === 'orders') {
-                      onClearOrders();
-                      setConfirmClear(null);
-                    } else {
-                      setConfirmClear('orders');
-                    }
-                  }}
-                  className={`tw-press rounded-xl border px-2.5 py-2 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
-                    confirmClear === 'orders'
-                      ? 'bg-red-600 border-red-600 text-white'
-                      : 'bg-white border-red-200 text-red-700 hover:bg-red-50'
-                  }`}
-                >
-                  <Trash2 className="h-3 w-3" />
-                  {confirmClear === 'orders' ? 'Confirm Delete' : `Clear Orders (${orderCount})`}
-                </button>
+                />
+              </button>
+              <div className="tw-accordion" data-open={showDelete}>
+                <div>
+                  <div className="px-3 pb-3 pt-1 grid grid-cols-2 gap-2 border-t border-stone-200/70 bg-red-50/30">
+                    <button
+                      type="button"
+                      disabled={chatCount === 0}
+                      onClick={() => {
+                        if (confirmClear === 'chats') {
+                          onClearChats();
+                          setConfirmClear(null);
+                        } else {
+                          setConfirmClear('chats');
+                        }
+                      }}
+                      className={`tw-press rounded-xl border px-2.5 py-2 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
+                        confirmClear === 'chats'
+                          ? 'bg-red-600 border-red-600 text-white'
+                          : 'bg-white border-red-200 text-red-700 hover:bg-red-50'
+                      }`}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      {confirmClear === 'chats' ? 'Confirm Delete' : `Clear Chats (${chatCount})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={orderCount === 0}
+                      onClick={() => {
+                        if (confirmClear === 'orders') {
+                          onClearOrders();
+                          setConfirmClear(null);
+                        } else {
+                          setConfirmClear('orders');
+                        }
+                      }}
+                      className={`tw-press rounded-xl border px-2.5 py-2 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
+                        confirmClear === 'orders'
+                          ? 'bg-red-600 border-red-600 text-white'
+                          : 'bg-white border-red-200 text-red-700 hover:bg-red-50'
+                      }`}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      {confirmClear === 'orders' ? 'Confirm Delete' : `Clear Orders (${orderCount})`}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 

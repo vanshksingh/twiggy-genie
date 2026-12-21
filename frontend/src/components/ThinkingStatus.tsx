@@ -111,9 +111,9 @@ export function ThinkingStatus({
     <span className="inline-flex items-center gap-2 min-w-0">
       {!hideIcon && (
         <img
-          src="/assets/genie-lamp.png"
+          src="/assets/genie-wave.png"
           alt="Genie working"
-          className="h-5 w-5 object-contain shrink-0 animate-lamp-sway"
+          className="h-6 w-6 object-contain shrink-0 animate-lamp-sway"
         />
       )}
       <span className="inline-flex items-center overflow-hidden min-h-[1.35rem]">

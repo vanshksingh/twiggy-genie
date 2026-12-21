@@ -6,8 +6,9 @@ import { getCityMeta } from './CityAvatar';
 import { AllergenChip, DietSegment, SkinnedSelect } from './SkinnedControls';
 
 const SLIDES = [
-  { img: '/assets/genie-lamp.png', title: 'One lamp, real tool calls', caption: 'Watch every menu search and basket step live with full transparency.' },
-  { img: '/assets/twiggy-logo.png', title: 'Diet, allergies & Group Orders', caption: 'Hard-coded safety rules, plus Host Mode for friends.' },
+  { img: '/assets/genie-wave.png', title: 'Meet your food Genie', caption: 'Ask in plain English or Hinglish. Watch every menu search and basket step live.' },
+  { img: '/assets/genie-biryani.png', title: 'Hot picks, zero surprises', caption: 'Smart diet, allergen, and budget guardrails enforced right on the server.' },
+  { img: '/assets/genie-dosa.png', title: 'Fast orders & Group Host Mode', caption: 'Build shared baskets with friends and track every step from kitchen to door.' },
 ];
 
 interface AuthModalProps {
@@ -79,7 +80,7 @@ export function AuthModal({ onAuthenticated }: AuthModalProps) {
       <div className="lg:col-span-7 flex flex-col items-center justify-center p-6 lg:p-10 relative overflow-hidden bg-white lg:border-r lg:border-stone-200">
         <div className="w-full max-w-lg flex flex-col items-center text-center">
           <div className="inline-flex items-center gap-2 mb-4">
-            <img src="/assets/twiggy-logo.png" alt="Twiggy" className="h-10 w-10 object-contain" />
+            <img src="/assets/twiggy-logo.svg" alt="Twiggy" className="h-10 w-10 object-contain" />
             <span className="text-2xl font-black tracking-tight text-stone-900">Twiggy <span className="text-orange-500">Genie</span></span>
           </div>
 

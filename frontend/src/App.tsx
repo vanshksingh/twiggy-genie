@@ -56,6 +56,74 @@ function makeThread(title = 'New Chat'): ChatThread {
   };
 }
 
+const HERO_GREETINGS: Array<(first: string) => React.ReactNode> = [
+  (first) => <>What are we eating, <span className="text-orange-500">{first}</span>?</>,
+  (first) => <>Craving something good, <span className="text-orange-500">{first}</span>?</>,
+  (first) => <>Ready to feast, <span className="text-orange-500">{first}</span>?</>,
+  (first) => <>Hungry yet, <span className="text-orange-500">{first}</span>?</>,
+  (first) => <>What hits the spot, <span className="text-orange-500">{first}</span>?</>,
+  (first) => <>Time for a bite, <span className="text-orange-500">{first}</span>?</>,
+  (first) => <>Pick your craving, <span className="text-orange-500">{first}</span>!</>,
+  (first) => <>Let&apos;s find something tasty, <span className="text-orange-500">{first}</span></>,
+];
+
+const HINGLISH_PROMPTS: Record<string, string[]> = {
+  veg: [
+    'teekha shakahari khana 300 ke andar jaldi',
+    'garma garam paneer curry 350 ke andar',
+    'crispy masala dosa jaldi laao',
+  ],
+  jain: [
+    'bina pyaaz lahsun jain thali 300 ke andar',
+    'halka jain lunch jaldi chahiye',
+    'tasty jain South Indian under 350',
+  ],
+  eggetarian: [
+    'spicy egg curry 300 ke andar jaldi',
+    'garma garam egg fried rice under 300',
+    'quick anda masala with rice',
+  ],
+  nonveg: [
+    'teekha biryani 350 ke andar jaldi',
+    'spicy non-veg curry under 400',
+    'garma garam tandoori starter jaldi',
+  ],
+};
+
+const DISCOVERY_PROMPTS: Record<string, string[]> = {
+  veg: [
+    'Show me popular veg dosas',
+    'Best rated paneer dishes under 350',
+    'Quick veg dessert under 200',
+    'Top spicy North Indian picks',
+  ],
+  jain: [
+    'Show me light Jain lunch picks',
+    'Top rated Jain friendly curries',
+    'Quick Jain snacks under 250',
+    'Best sweet treat under 200',
+  ],
+  eggetarian: [
+    'Best egg biryani near me',
+    'Top rated quick egg dishes',
+    'Something crispy under 300',
+    'Quick dessert under 200',
+  ],
+  nonveg: [
+    'Best rated biryani near me',
+    'Top spicy chicken dishes under 400',
+    'Quick crispy starters under 300',
+    'Show me popular South Indian picks',
+  ],
+};
+
+const OPEN_PROMPTS = [
+  'something nice',
+  'surprise me with a safe pick',
+  'something warm and comforting',
+  'fast meal under 350',
+];
+
 export default function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('twiggy_token'));
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -96,6 +164,7 @@ export default function App() {
   const [supportOrder, setSupportOrder] = useState<OrderRecord | null>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const [bannerExpandedManual, setBannerExpandedManual] = useState(false);
+  const [newChatSeed, setNewChatSeed] = useState(() => Math.floor(Math.random() * 1000));
 
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -504,6 +573,7 @@ export default function App() {
     const nt = makeThread();
     setThreads((prev) => [nt, ...prev]);
     setActiveThreadId(nt.id);
+    setNewChatSeed((s) => s + 1);
     setSidebarOpen(false);
   };
 
@@ -511,12 +581,31 @@ export default function App() {
     return <AuthModal onAuthenticated={handleAuth} />;
   }
 
-  const quickPrompts = [
-    prefs?.usual_prompt || 'Order something spicy under 300',
-    'teekha shakahari khana 300 ke andar jaldi',
-    'Show me popular veg dosas',
-    'something nice',
+  const dietKey = HINGLISH_PROMPTS[user.diet] ? user.diet : 'veg';
+  const hinglishPool = HINGLISH_PROMPTS[dietKey];
+  const discoveryPool = DISCOVERY_PROMPTS[dietKey];
+  const favDishes = prefs?.favorite_dishes || [];
+  const usualTemplates = [
+    (dish: string, rest: string) => `Order ${dish} from ${rest}`,
+    (dish: string, rest: string) => `Run back ${dish} from ${rest}`,
+    (dish: string, rest: string) => `Craving ${dish} from ${rest} again`,
   ];
+  const usualPrompt = (() => {
+    if (favDishes.length > 0) {
+      const d = favDishes[newChatSeed % favDishes.length];
+      const tpl = usualTemplates[newChatSeed % usualTemplates.length];
+      return tpl(d.dish_name, d.restaurant_name);
+    }
+    return `Order something spicy under ${Math.min(user.default_budget || 350, 400)}`;
+  })();
+
+  const quickPrompts = [
+    usualPrompt,
+    hinglishPool[newChatSeed % hinglishPool.length],
+    discoveryPool[(newChatSeed + 1) % discoveryPool.length],
+    OPEN_PROMPTS[(newChatSeed + 2) % OPEN_PROMPTS.length],
+  ];
+  const heroGreeting = HERO_GREETINGS[newChatSeed % HERO_GREETINGS.length](user.name.split(' ')[0]);
 
   const formatReorderPrompt = (o: OrderRecord): string => {
     const valid = (o.items || []).filter((it) => it && it.dish_name);
@@ -578,7 +667,7 @@ export default function App() {
             {sidebarCollapsed ? (
               <div className="relative h-10 w-10 rounded-xl hover:bg-orange-50 flex items-center justify-center transition-colors">
                 <img
-                  src="/assets/twiggy-logo.png"
+                  src="/assets/twiggy-logo.svg"
                   alt="Twiggy"
                   className="h-9 w-9 object-contain transition-all duration-200 group-hover:opacity-0 group-hover:scale-75"
                 />
@@ -586,7 +675,7 @@ export default function App() {
               </div>
             ) : (
               <>
-                <img src="/assets/twiggy-logo.png" alt="Twiggy" className="h-8 w-8 object-contain shrink-0" />
+                <img src="/assets/twiggy-logo.svg" alt="Twiggy" className="h-8 w-8 object-contain shrink-0" />
                 <span className="font-black text-base tracking-tight text-stone-900 truncate">
                   Twiggy <span className="text-orange-500">Genie</span>
                 </span>
@@ -688,8 +777,8 @@ export default function App() {
                   <div
                     key={t.id}
                     className={`group flex items-center gap-1 rounded-xl px-3 py-2 transition ${t.id === activeThread.id
-                      ? 'bg-orange-50 text-orange-800 border border-orange-200 font-semibold'
-                      : 'text-stone-700 hover:bg-stone-100 border border-transparent'
+                      ? 'bg-orange-50 text-orange-800 border border-orange-200 font-semibold shadow-xs'
+                      : 'bg-white/70 text-stone-700 hover:bg-white hover:border-stone-300 border border-stone-200/80'
                       }`}
                   >
                     <button
@@ -913,14 +1002,12 @@ export default function App() {
                   </div>
                 ) : (
                   <div key={m.id} className="flex items-start gap-3 animate-step-in">
-                    {/* Genie lamp icon moved OUTSIDE as a larger clean assistant avatar */}
-                    <div className="h-10 w-10 rounded-2xl bg-white border border-orange-200/80 shadow-xs flex items-center justify-center shrink-0">
-                      <img
-                        src="/assets/genie-lamp.png"
-                        alt="Genie"
-                        className={`h-8 w-8 object-contain ${m.streaming ? 'animate-lamp-sway' : ''}`}
-                      />
-                    </div>
+                    {/* Goofy Genie mascot directly without a boxed frame */}
+                    <img
+                      src="/assets/genie-wave.png"
+                      alt="Genie"
+                      className={`h-11 w-11 object-contain shrink-0 -mt-0.5 select-none ${m.streaming ? 'animate-lamp-sway' : ''}`}
+                    />
 
                     <div className="flex-1 min-w-0 flex flex-col items-start">
                       <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} elapsedMs={m.elapsedMs} streaming={m.streaming} />
@@ -978,12 +1065,12 @@ export default function App() {
               }`}
           >
             <img
-              src="/assets/genie-lamp.png"
-              alt="Twiggy Genie lamp"
-              className="h-36 sm:h-44 object-contain animate-float"
+              src="/assets/genie-wave.png"
+              alt="Twiggy Genie mascot waving with takeout"
+              className="h-44 sm:h-52 object-contain animate-float"
             />
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-stone-900 mt-1">
-              What are we eating, <span className="text-orange-500">{user.name.split(' ')[0]}</span>?
+            <h1 key={newChatSeed} className="text-3xl sm:text-4xl font-black tracking-tight text-stone-900 mt-1 animate-step-in">
+              {heroGreeting}
             </h1>
             <p className="text-sm sm:text-base text-stone-500 mt-2 max-w-md">
               {user.city} ·{' '}

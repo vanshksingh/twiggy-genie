@@ -158,8 +158,7 @@ def get_preference_summary(db: Session, user: User, *, target_weekday: int | Non
 
     usual_prompt = None
     if fav_dishes and fav_rests:
-        day_hint = " (your usual for this day!)" if fav_dishes[0]["weekday_match"] else ""
-        usual_prompt = f"Your usual {fav_dishes[0]['dish_name']} from {fav_rests[0]['name']}{day_hint}?"
+        usual_prompt = f"Your usual {fav_dishes[0]['dish_name']} from {fav_rests[0]['name']}"
 
     return {
         "user_id": user.id,
