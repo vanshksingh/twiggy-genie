@@ -69,7 +69,10 @@ def test_g2_preferences_and_g3_sse_stream(client: TestClient):
 
     prefs = client.get("/api/preferences/summary", headers=_headers(tok)).json()
     assert prefs["order_count"] == 1
+    assert "exp_decay" in prefs["scoring_model"]
     assert prefs["favorite_dishes"][0]["dish_id"] == dish.id
+    assert prefs["favorite_dishes"][0]["recency_score"] > 0
+    assert prefs["favorite_dishes"][0]["weekday_match"] is True
     assert prefs["usual_prompt"] is not None
 
     # Cancel order so SSE stream emits status + done immediately and closes cleanly

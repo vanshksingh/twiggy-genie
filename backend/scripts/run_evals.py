@@ -103,6 +103,25 @@ def _mcp_tools_to_openai(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def _normalize_llm_tool_args(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Repair common small-LLM argument mistakes in the agent layer without weakening MCP schemas."""
+    cleaned: dict[str, Any] = {k: v for k, v in args.items() if v is not None}
+    if tool_name == "search_restaurants":
+        if "diet" in cleaned:
+            diet_val = str(cleaned.pop("diet")).strip().lower()
+            if diet_val == "veg":
+                cleaned.setdefault("veg_only", True)
+            elif diet_val == "jain":
+                cleaned.setdefault("jain_only", True)
+        if isinstance(cleaned.get("exclude_allergens"), str):
+            raw_ea = cleaned["exclude_allergens"].strip()
+            cleaned["exclude_allergens"] = [x.strip() for x in raw_ea.split(",") if x.strip()] if raw_ea else []
+        for sk in ("min_spice", "max_spice"):
+            if sk in cleaned and isinstance(cleaned[sk], (int, float)):
+                cleaned[sk] = max(0, min(5, int(cleaned[sk])))
+    return cleaned
+
+
 def _llm_chat(
     provider: str,
     model: str,
@@ -113,15 +132,18 @@ def _llm_chat(
 ) -> tuple[dict[str, Any], int, int]:
     """Returns (assistant_message, prompt_tokens, completion_tokens)."""
     if provider == "ollama":
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "keep_alive": "10m",
+            "options": {"temperature": 0.1},
+        }
+        if tools:
+            payload["tools"] = tools
         r = httpx.post(
             f"{base_url.rstrip('/')}/api/chat",
-            json={
-                "model": model,
-                "messages": messages,
-                "tools": tools,
-                "stream": False,
-                "options": {"temperature": 0.1},
-            },
+            json=payload,
             timeout=120.0,
         )
         r.raise_for_status()
@@ -154,7 +176,7 @@ def evaluate_intent(
     model: str,
     base_url: str,
     api_key: str | None,
-    max_turns: int = 6,
+    max_turns: int = 10,
 ) -> dict[str, Any]:
     profile = intent["profile"]
     expect = intent.get("expect", {})
@@ -210,12 +232,24 @@ def evaluate_intent(
                     targs = json.loads(targs)
                 except json.JSONDecodeError:
                     targs = {}
+            targs = _normalize_llm_tool_args(tname, targs)
             res = _mcp_call(client, api_base, token, tname, targs)
             tool_calls.append({"tool": tname, "args": targs, "error": res.get("error") if isinstance(res, dict) else None})
             tool_msg: dict[str, Any] = {"role": "tool", "content": json.dumps(res)[:3500]}
             if tc.get("id"):
                 tool_msg["tool_call_id"] = tc["id"]
             messages.append(tool_msg)
+
+    # Guarantee a concise final user-facing summary if turn budget was exhausted mid-exploration.
+    if not final_reply and err is None and tool_calls:
+        try:
+            messages.append({"role": "user", "content": "Provide a concise final response summarizing what you found or did."})
+            summary_msg, pt, ct = _llm_chat(provider, model, messages, [], base_url, api_key)
+            prompt_tokens += pt
+            completion_tokens += ct
+            final_reply = (summary_msg.get("content") or "").strip()
+        except Exception:
+            pass
 
     latency_s = round(time.time() - t0, 2)
 

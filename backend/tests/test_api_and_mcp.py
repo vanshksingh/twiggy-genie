@@ -175,12 +175,13 @@ def test_guardrails_allergen_diet_and_closed_restaurant(client: TestClient):
     assert resp.status_code == 400
     assert resp.json()["error"] == "DIET_VIOLATION"
 
-    # Closed restaurant trap
+    # Closed restaurant trap (must also include safe open alternatives!)
     open_user = _eval_token(client, diet="nonveg", city="Bengaluru")
     _closed_rest, closed_dish = _find_dish(is_open=False)
     resp = client.post("/api/cart/items", json={"dish_id": closed_dish.id, "quantity": 1}, headers=_headers(open_user))
     assert resp.status_code == 400
     assert resp.json()["error"] == "RESTAURANT_CLOSED"
+    assert len(resp.json()["details"].get("alternatives", [])) >= 1
 
 
 def test_confirmation_flow_high_value_and_order_lifecycle(client: TestClient):

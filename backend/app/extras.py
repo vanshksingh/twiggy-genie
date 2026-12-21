@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import secrets
 import time
 from collections import Counter
@@ -24,11 +25,23 @@ _WEATHER_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _WEATHER_TTL_SECONDS = 600.0
 
 
-# ---------- G2: Preference Memory from Past Orders ----------
+# ---------- G2: Preference Memory from Past Orders (Exponential Decay + Day/Slot Affinity) ----------
 
 
-def get_preference_summary(db: Session, user: User) -> dict[str, Any]:
-    """Derive personalized ordering preferences strictly from this user's completed/placed orders."""
+def _meal_slot_for_hour(hour: int) -> str:
+    if 5 <= hour < 11:
+        return "breakfast"
+    if 11 <= hour < 16:
+        return "lunch"
+    if 16 <= hour < 19:
+        return "evening_snack"
+    if 19 <= hour < 23:
+        return "dinner"
+    return "late_night"
+
+
+def get_preference_summary(db: Session, user: User, *, target_weekday: int | None = None, half_life_days: float = 14.0) -> dict[str, Any]:
+    """Derive personalized ordering preferences with Amazon-style exponential time decay and weekday/meal affinity."""
     orders = db.scalars(
         select(Order)
         .where(Order.user_id == user.id, Order.status != "CANCELLED")
@@ -39,6 +52,7 @@ def get_preference_summary(db: Session, user: User) -> dict[str, Any]:
         return {
             "user_id": user.id,
             "order_count": 0,
+            "scoring_model": f"exp_decay(half_life_days={half_life_days})+weekday_meal_boost",
             "favorite_restaurants": [],
             "favorite_cuisines": [],
             "favorite_dishes": [],
@@ -47,25 +61,50 @@ def get_preference_summary(db: Session, user: User) -> dict[str, Any]:
             "usual_prompt": None,
         }
 
+    now_ist = datetime.now(IST)
+    eff_weekday = target_weekday if target_weekday is not None else now_ist.weekday()
+    eff_slot = _meal_slot_for_hour(now_ist.hour)
+    decay_lambda = math.log(2.0) / max(1.0, half_life_days)
+
     rest_counts: Counter[str] = Counter()
+    rest_scores: dict[str, float] = {}
     rest_names: dict[str, str] = {}
     cuisine_counts: Counter[str] = Counter()
     dish_counts: Counter[str] = Counter()
+    dish_scores: dict[str, float] = {}
+    dish_last_days: dict[str, float] = {}
+    dish_day_match: dict[str, bool] = {}
     dish_meta: dict[str, dict[str, Any]] = {}
     spice_samples: list[int] = []
     totals: list[int] = []
 
     for o in orders:
         totals.append(o.total)
+        placed = o.placed_at
+        if placed.tzinfo is None:
+            placed = placed.replace(tzinfo=timezone.utc)
+        placed_ist = placed.astimezone(IST)
+        days_ago = max(0.0, (now_ist - placed_ist).total_seconds() / 86400.0)
+        base_weight = math.exp(-decay_lambda * days_ago)
+        day_match = placed_ist.weekday() == eff_weekday
+        slot_match = _meal_slot_for_hour(placed_ist.hour) == eff_slot
+        weight = base_weight * (1.35 if day_match else 1.0) * (1.25 if slot_match else 1.0)
+
         rest = db.get(Restaurant, o.restaurant_id)
         if rest:
             rest_counts[rest.id] += 1
+            rest_scores[rest.id] = rest_scores.get(rest.id, 0.0) + weight
             rest_names[rest.id] = rest.name
             cuisine_counts[rest.cuisine] += 1
+
         for item in o.items:
             did = item.get("dish_id", "")
             qty = int(item.get("quantity", 1))
             dish_counts[did] += qty
+            dish_scores[did] = dish_scores.get(did, 0.0) + weight * (1.0 + 0.1 * min(qty, 5))
+            if did not in dish_last_days or days_ago < dish_last_days[did]:
+                dish_last_days[did] = round(days_ago, 2)
+            dish_day_match[did] = dish_day_match.get(did, False) or day_match
             dish_meta[did] = {
                 "dish_id": did,
                 "dish_name": item.get("dish_name"),
@@ -77,19 +116,37 @@ def get_preference_summary(db: Session, user: User) -> dict[str, Any]:
                 spice_samples.append(int(item["spice_level"]))
 
     fav_rests = [
-        {"restaurant_id": rid, "name": rest_names[rid], "orders": cnt}
-        for rid, cnt in rest_counts.most_common(3)
+        {
+            "restaurant_id": rid,
+            "name": rest_names[rid],
+            "orders": rest_counts[rid],
+            "recency_score": round(score, 3),
+        }
+        for rid, score in sorted(rest_scores.items(), key=lambda kv: -kv[1])[:3]
     ]
     fav_cuisines = [{"cuisine": c, "orders": cnt} for c, cnt in cuisine_counts.most_common(3)]
-    fav_dishes = [{**dish_meta[did], "times_ordered": cnt} for did, cnt in dish_counts.most_common(5)]
+    fav_dishes = [
+        {
+            **dish_meta[did],
+            "times_ordered": dish_counts[did],
+            "recency_score": round(score, 3),
+            "last_ordered_days_ago": dish_last_days.get(did, 0.0),
+            "weekday_match": dish_day_match.get(did, False),
+        }
+        for did, score in sorted(dish_scores.items(), key=lambda kv: -kv[1])[:5]
+    ]
 
     usual_prompt = None
     if fav_dishes and fav_rests:
-        usual_prompt = f"Your usual {fav_dishes[0]['dish_name']} from {fav_rests[0]['name']}?"
+        day_hint = " (your usual for this day!)" if fav_dishes[0]["weekday_match"] else ""
+        usual_prompt = f"Your usual {fav_dishes[0]['dish_name']} from {fav_rests[0]['name']}{day_hint}?"
 
     return {
         "user_id": user.id,
         "order_count": len(orders),
+        "scoring_model": f"exp_decay(half_life_days={half_life_days})+weekday_meal_boost",
+        "target_weekday": eff_weekday,
+        "target_meal_slot": eff_slot,
         "favorite_restaurants": fav_rests,
         "favorite_cuisines": fav_cuisines,
         "favorite_dishes": fav_dishes,
