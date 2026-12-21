@@ -100,7 +100,7 @@ def _build_restaurant_out(
 ) -> RestaurantOut:
     dist_km, eta_min = calculate_eta_minutes(min_prep, user.lat, user.lng, rest.lat, rest.lng)
     desc_rec: RestaurantDescription | None = rest.description_record
-    # Expose ONLY the persisted sanitized description — never raw_description!
+    # Expose ONLY the persisted sanitized description, never raw_description!
     if desc_rec is not None:
         if desc_rec.sanitization_status == "clean":
             sanitized_desc = desc_rec.sanitized_description or ""
@@ -524,7 +524,7 @@ def preview_order(db: Session, user: User, delivery_address: str | None = None) 
     settings = get_settings()
     ttl = settings.confirmation_ttl_seconds
     expires_at = utcnow() + timedelta(seconds=ttl)
-    # Delivery address defaults to user's saved profile address — never overridden by restaurant data.
+    # Delivery address defaults to user's saved profile address, never overridden by restaurant data.
     address = (delivery_address or user.address).strip()
     high_value = requires_high_value_reconfirm(cart.total)
     approval_required = high_value or (settings.approval_mode == "always")

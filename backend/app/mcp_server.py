@@ -200,7 +200,7 @@ async def place_order(
                     # Fall back cleanly to structured approval_required response.
                     elicitation_sent = False
 
-                # Even if client reports "accept", NEVER treat elicitation response as approval —
+                # Even if client reports "accept", NEVER treat elicitation response as approval:
                 # independently verify pending_approvals in DB before retrying placement.
                 if elicitation_sent and elicitation_action == "accept":
                     try:

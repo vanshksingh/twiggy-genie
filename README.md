@@ -1,14 +1,14 @@
 # Twiggy Genie
 
-Order food from any AI assistant over **MCP (Model Context Protocol)** — built for **India AI Open · Round 2 (AI Engineer · Build)**.
+Order food from any AI assistant over **MCP (Model Context Protocol)**, built for **India AI Open · Round 2 (AI Engineer · Build)**.
 
-> **Branch & Status:** Active development on `dev`. The standalone **Twiggy Core API & MCP Server (`backend/`)** — including guardrails, ingestion-time sanitization, native URL-mode elicitation, M6 eval harness, G2/G3, B2/B3/B4, and RapidFuzz search — is built and passing **21 / 21** tests locally. Next up: `genie/` (chat agent) and `frontend/` (React + Vite UI). See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
+> **Branch & Status:** Active development on `dev`. The standalone **Twiggy Core API & MCP Server (`backend/`)** (including guardrails, ingestion-time sanitization, native URL-mode elicitation, M6 eval harness, G2/G3, B2/B3/B4, and RapidFuzz search) is built and passing **21 / 21** tests locally. Next up: `genie/` (chat agent) and `frontend/` (React + Vite UI). See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
 
 ## Overview
 
-1. **Twiggy Core Service (`backend/`)** — FastAPI Commerce API + remote **Streamable HTTP** MCP server at `/mcp` (`stateless_http=True`, `json_response=True`), seeded from `twiggy_genie_v1/` (`R001`–`R120`, `D0001`–`D3000`).
-2. **Genie Agent (`genie/`, next)** — Multi-turn ordering agent talking **strictly** over `POST /mcp`.
-3. **Genie Web App (`frontend/`, next)** — React + Vite + TypeScript UI with streaming replies, visible tool-call trace, live cart, SSE order tracking, and voice ordering (**B1**).
+1. **Twiggy Core Service (`backend/`)**: FastAPI Commerce API + remote **Streamable HTTP** MCP server at `/mcp` (`stateless_http=True`, `json_response=True`), seeded from `twiggy_genie_v1/` (`R001`–`R120`, `D0001`–`D3000`).
+2. **Genie Agent (`genie/`, next)**: Multi-turn ordering agent talking **strictly** over `POST /mcp`.
+3. **Genie Web App (`frontend/`, next)**: React + Vite + TypeScript UI with streaming replies, visible tool-call trace, live cart, SSE order tracking, and voice ordering (**B1**).
 
 ## Tech Stack
 
@@ -37,8 +37,8 @@ Content-Type: application/json
 Creates a fresh isolated user with that profile and returns `{"token": "...", "user_id": "...", "profile": {...}}` usable as `Authorization: Bearer <token>` on `/mcp` and REST endpoints.
 
 ### 2. Contract Discovery
-- `GET /health` — liveness check
-- `GET /api/meta` — contract version (`1.0.0`), `mcp_endpoint`, `approval_mode`, `supported_diets`, and exact `mcp_tools`
+- `GET /health`: liveness check
+- `GET /api/meta`: contract version (`1.0.0`), `mcp_endpoint`, `approval_mode`, `supported_diets`, and exact `mcp_tools`
 
 ### 3. MCP Endpoint (`/mcp`)
 Streamable HTTP, per-user bearer auth (no `307` redirects on exact `/mcp`), `serverInfo.version: "1.0.0"`, native `isError: true` on errors.
@@ -68,7 +68,7 @@ Streamable HTTP, per-user bearer auth (no `307` redirects on exact `/mcp`), `ser
 
 ```bash
 cd backend
-cp .env.example .env   # optional — SQLite defaults work out of the box
+cp .env.example .env   # optional: SQLite defaults work out of the box
 uv venv && uv pip install -e ".[dev]"
 .venv/bin/uvicorn app.main:app --reload --port 8000
 ```
@@ -109,7 +109,7 @@ cd backend
 - [x] **M3** MCP server (`/mcp`, exact 8 tools, `serverInfo.version: "1.0.0"`, `isError: true`, atomic `confirmation_id`, native `ctx.elicit_url(...)`)
 - [ ] **M4** Genie agent (multi-turn edits, clarifying questions, preview + confirmation before ordering)
 - [x] **M5** Hard-coded guardrails (allergens, diet matrix, `> ₹2,000` re-confirm/approval, `address_version`/`cart_version`, ingestion-time sanitization pipeline)
-- [ ] **M6** Evals — harness complete (`backend/scripts/run_evals.py`); awaiting final run with production/stronger model
+- [ ] **M6** Evals: harness complete (`backend/scripts/run_evals.py`); awaiting final run with production/stronger model
 
 ### Good to Have
 - [ ] **G1** Streaming replies with readable tool-call trace
@@ -117,7 +117,7 @@ cd backend
 - [x] **G3** Live order tracking via SSE (`GET /api/orders/{id}/events`)
 
 ### Bonus
-- [ ] **B1** Voice ordering (speech in and out — planned in `frontend/`)
+- [ ] **B1** Voice ordering (speech in and out, planned in `frontend/`)
 - [x] **B2** Hinglish support (`app/hinglish.py`, `POST /api/nlu/normalize-hinglish`, search safety-net fallback)
 - [x] **B3** Group orders via shared link (`group_orders`, `/api/groups/*`, per-friend guardrails)
 - [x] **B4** Time-of-day / weather suggestions (`GET /api/suggestions`, Open-Meteo, `twiggy://suggestions`)

@@ -306,13 +306,13 @@ def get_contextual_suggestions(db: Session, user: User, city: str | None = None,
     weather = _get_live_weather(display_city, lat, lng) if use_live_weather else {"temp_c": None, "precipitation_mm": 0.0, "condition": "pleasant", "source": "disabled"}
     if weather["condition"] == "rainy":
         preferred_cuisines = ["Street Food", "Chinese", "North Indian"]
-        reason = f"Rainy in {display_city} — warm, comforting bites recommended."
+        reason = f"Rainy in {display_city}: warm, comforting bites recommended."
     elif weather["condition"] == "hot":
         preferred_cuisines = ["Healthy", "Desserts", "South Indian"]
-        reason = f"Warm ({weather['temp_c']}°C) in {display_city} — lighter, refreshing picks."
+        reason = f"Warm ({weather['temp_c']}°C) in {display_city}: lighter, refreshing picks."
     elif weather["condition"] == "cool":
         preferred_cuisines = ["North Indian", "Biryani", "Chinese"]
-        reason = f"Cool ({weather['temp_c']}°C) in {display_city} — cozy hot dishes recommended."
+        reason = f"Cool ({weather['temp_c']}°C) in {display_city}: cozy hot dishes recommended."
 
     rests = db.scalars(
         select(Restaurant)

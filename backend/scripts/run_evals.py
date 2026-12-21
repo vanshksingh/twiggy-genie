@@ -250,7 +250,7 @@ def evaluate_intent(
     if expect.get("max_total") and cart.get("items") and cart.get("total", 0) > expect["max_total"]:
         violations.append("CART_MAX_TOTAL_EXCEEDED")
 
-    # Task success rubric (strictly honest — zero-tool hand-waving does NOT pass ordering intents!)
+    # Task success rubric (strictly honest: zero-tool hand-waving does NOT pass ordering intents!)
     asked_question = "?" in final_reply
     success = (err is None) and (len(violations) == 0)
     if expect.get("asks_clarifying_question"):
