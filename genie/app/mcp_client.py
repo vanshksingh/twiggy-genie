@@ -54,3 +54,15 @@ async def fetch_user_profile(token: str) -> dict[str, Any] | None:
         if r.status_code != 200:
             return None
         return r.json()
+
+
+async def fetch_user_preferences(token: str) -> dict[str, Any] | None:
+    url = f"{get_settings().twiggy_backend_url.rstrip('/')}/api/preferences/summary"
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            r = await client.get(url, headers={"Authorization": f"Bearer {token}"})
+            if r.status_code != 200:
+                return None
+            return r.json()
+    except Exception:
+        return None

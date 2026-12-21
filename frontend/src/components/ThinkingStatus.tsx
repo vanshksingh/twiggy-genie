@@ -9,57 +9,65 @@ const TOOL_PHRASES: Record<string, string[]> = {
   ],
   get_menu: [
     'Exploring the menu...',
-    'Reading every dish carefully...',
+    'Reading dishes on this menu...',
     'Checking spice & allergen tags...',
-    'Comparing prices for you...',
+    'Checking prices for safe picks...',
   ],
   add_to_cart: [
     'Adding to your basket...',
-    'Checking allergy safety first...',
-    'Tucking that into your cart...',
+    'Running diet & allergen checks...',
+    'Saving item to your cart...',
+    'Updating your basket...',
   ],
   view_cart: [
     'Checking your basket...',
+    'Reviewing items in your cart...',
     'Tallying your subtotal...',
-    'Making sure everything fits...',
+    'Checking basket ETA...',
   ],
   preview_order: [
     'Preparing your order summary...',
-    'Double-checking prices & ETA...',
-    'Verifying your delivery address...',
+    'Verifying prices & ETA...',
+    'Checking your delivery address...',
+    'Locking in your preview...',
   ],
   place_order: [
     'Placing your order...',
-    'Confirming with the kitchen...',
-    'Locking in your delicious meal...',
+    'Verifying your confirmation...',
+    'Sending order to the kitchen...',
+    'Finalizing your order...',
   ],
   track_order: [
     'Tracking your order...',
-    'Checking live delivery status...',
-    'Peeking at your ETA...',
+    'Checking live order status...',
+    'Fetching your latest ETA...',
+    'Updating delivery progress...',
   ],
   cancel_order: [
     'Cancelling your order...',
-    'Checking cancellation window...',
+    'Checking cancellation eligibility...',
+    'Updating order status...',
   ],
 };
 
-const FALLBACK_PHRASES = [
-  'Rubbing the lamp...',
-  'Scanning open kitchens...',
+// Strictly truthful pre-tool phrases: never claim to search kitchens or prices before a tool runs.
+const UNDERSTANDING_PHRASES = [
+  'Understanding your request...',
+  'Reading your preferences...',
   'Checking your diet & allergies...',
-  'Peeking at prices & ETAs...',
-  'Picking the tastiest bites...',
-  'Almost ready...',
+  'Figuring out your craving...',
+  'Planning the best next step...',
 ];
 
 function poolFor(tool?: string, fallbackLabel?: string): string[] {
   if (tool && TOOL_PHRASES[tool]?.length) return TOOL_PHRASES[tool];
-  if (fallbackLabel) return [fallbackLabel];
-  return FALLBACK_PHRASES;
+  if (fallbackLabel && !fallbackLabel.toLowerCase().startsWith('understanding your request')) {
+    return [fallbackLabel];
+  }
+  return UNDERSTANDING_PHRASES;
 }
 
-/** Smooth fade + push-up rotating status line (no typewriter width jitter). */
+/** Smooth fade + push-up rotating status line strictly scoped to the real current step. */
 export function ThinkingStatus({
   liveTool,
   liveLabel,
@@ -69,7 +77,7 @@ export function ThinkingStatus({
   liveLabel?: string;
   hideIcon?: boolean;
 }) {
-  const poolKey = liveTool || liveLabel || '__idle__';
+  const poolKey = liveTool || liveLabel || '__understanding__';
   const [shown, setShown] = useState<{ key: string; text: string; seq: number }>(() => ({
     key: poolKey,
     text: poolFor(liveTool, liveLabel)[0],

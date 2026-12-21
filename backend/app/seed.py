@@ -21,7 +21,7 @@ DEMO_USERS = [
         "city": "Bengaluru",
         "diet": "veg",
         "allergens": ["peanut"],
-        "default_budget": 400,
+        "default_budget": 1000,
     },
     {
         "id": "usr_demo_jain",
@@ -31,7 +31,7 @@ DEMO_USERS = [
         "city": "Mumbai",
         "diet": "jain",
         "allergens": ["gluten"],
-        "default_budget": 500,
+        "default_budget": 1000,
     },
 ]
 
