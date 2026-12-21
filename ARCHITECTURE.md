@@ -6,8 +6,8 @@ Twiggy Genie is split into **independently deployable services** connected only 
 flowchart LR
     subgraph Clients["Clients (Decoupled)"]
         EXT["External AI Assistants\n(Claude Desktop, Cursor, MCP Inspector)"]
-        WEB["Genie Web App\n(frontend/ - planned React + Vite)"]
-        AGENT["Genie Agent\n(genie/ - planned, talks ONLY to /mcp)"]
+        WEB["Genie Web App\n(frontend/ - React + Vite + Tailwind v4)"]
+        AGENT["Genie Agent\n(genie/ - FastAPI SSE, talks ONLY to /mcp)"]
     end
 
     subgraph Core["Twiggy Core Service (backend/)"]
@@ -27,7 +27,7 @@ flowchart LR
     EXT -- "MCP Streamable HTTP\nAuthorization: Bearer" --> MCP
     AGENT -- "MCP Streamable HTTP\nAuthorization: Bearer" --> MCP
     WEB -- "REST / SSE\nCookie or Bearer" --> API
-    WEB -. "Chat" .-> AGENT
+    WEB -- "SSE Chat + Cards + Elicitation" --> AGENT
 
     API --> SVC
     MCP --> SVC
@@ -61,6 +61,12 @@ flowchart LR
    - Order lifecycle (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) is computed deterministically from `placed_at` elapsed time so restarts and cold starts never drop state.
    - SSE tracking (`GET /api/orders/{id}/events`) uses a bounded event stream compatible with auto-reconnecting `EventSource`.
 
+7. **Decoupled Genie Agent (`genie/`) & Web App (`frontend/`):**
+   - `genie/` has zero imports from `backend/`. It talks strictly over `POST /mcp` (Streamable HTTP) and `GET /api/auth/me`, tracks cross-turn grounded restaurant/dish IDs, blocks ungrounded dish IDs and fake order-placed claims, and streams structured SSE events (`activity`, `tool_start`, `tool_call`, `cards`, `elicitation`, `cart_sync`, `order_update`, `token`, `done`).
+   - `frontend/` renders custom Twiggy-skinned controls (`SkinnedControls.tsx`), GPU-composited animations (`transform`/`opacity`/grid-row accordions), a collapsible icon-rail sidebar, floating Basket & Group Order pills, dynamic edge-faded carousels with scroll arrows, safe Markdown formatting (`RichText.tsx`), live per-tool typewriter status (`ThinkingStatus.tsx`), expandable tool-call trace (`ExecutionTimeline.tsx`), and inline MCP elicitation cards (`ElicitationCard.tsx`).
+8. **Group Orders & Server-Side No Money Mode:**
+   - `group_orders` and `group_members` enforce authenticated reads, host-only lock/unlock/revoke/member-removal/checkout, live `PATCH /api/groups/{code}` toggling of `hide_prices`, and separate response schemas (`GroupOrderParticipantView` strips all financial keys server-side when `hide_prices=True`).
+
 ## Data Model Summary
 
 | Table | Purpose |
@@ -74,7 +80,7 @@ flowchart LR
 | `order_confirmations` | Versioned preview snapshots with `cart_hash`, `total_paise`, `status`, TTL, `used_at` |
 | `pending_approvals` | Server-owned human approval records for URL-mode elicitation |
 | `orders` | Placed orders with immutable item snapshot, lifecycle state, and `manual_stage_offset` |
-| `group_orders` / `group_order_items` | Shared invite-code group carts (`GRP-...`) with per-friend guardrail checks |
+| `group_orders` / `group_members` / `group_order_items` | Shared invite-code group carts (`GRP-...`), membership, `hide_prices`, and per-friend guardrail checks |
 
 ## Trade-offs
 
