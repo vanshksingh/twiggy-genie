@@ -5,7 +5,7 @@ import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -73,14 +73,15 @@ def extract_bearer_token(authorization: str | None) -> str | None:
 
 def get_current_user(
     authorization: str | None = Header(default=None),
+    twiggy_session: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> User:
-    token = extract_bearer_token(authorization)
+    token = extract_bearer_token(authorization) or twiggy_session
     user = resolve_user_from_token(db, token)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing bearer token",
+            detail="Invalid or missing authentication credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user

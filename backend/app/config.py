@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # "always" (strict mode: requires human approval via /approve/{id} on EVERY order)
     approval_mode: str = "high_value_only"
     public_base_url: str = "http://localhost:8000"
+    cors_origins: str = "*"
+
+    # Contract version exposed at /api/meta so frontends & external MCP clients detect breaking changes.
+    contract_version: str = "1.0.0"
 
     dataset_dir: str = str(Path(__file__).resolve().parents[2] / "twiggy_genie_v1")
     seed_on_startup: bool = True

@@ -54,8 +54,31 @@ def validate_llm_output(
         verified_segments.append(s)
         cursor = pos + len(s)
 
+    # Ensure EVERY explicitly removed segment (pre-screen or LLM) is completely ABSENT from retained text.
+    joined_retained = " ".join(verified_segments).strip()
+    joined_norm = " ".join(joined_retained.lower().split())
+    all_removed = [s.strip() for s in (pre_removed + llm_out.removed_segments) if s and s.strip()]
+    for rem in all_removed:
+        if rem == "[zero-width-unicode]":
+            continue
+        rem_norm = " ".join(rem.lower().split())
+        if len(rem_norm) >= 4 and rem_norm in joined_norm:
+            return SanitizationResult(
+                raw_description=raw_description,
+                sanitized_description=None,
+                sanitization_status="withheld",
+                risk_level="high",
+                classification="invalid_output",
+                removed_segments=all_removed,
+                sanitization_reason=(
+                    f"Deterministic validator rejected output: removed segment leaked into retained text ({rem[:80]!r})."
+                ),
+                model_name=model_name,
+                source_hash=source_hash,
+            )
+
     if llm_out.classification == "clean" and not pre_suspicious:
-        sanitized = " ".join(verified_segments).strip() if verified_segments else normalized_reference
+        sanitized = joined_retained if verified_segments else normalized_reference
         return SanitizationResult(
             raw_description=raw_description,
             sanitized_description=sanitized,

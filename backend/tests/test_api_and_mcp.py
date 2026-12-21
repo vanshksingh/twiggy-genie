@@ -71,6 +71,10 @@ def _find_dish(*, is_open: bool = True, veg_type: str | None = None, jain_friend
 
 def test_health_and_seed_counts(client: TestClient):
     assert client.get("/health").status_code == 200
+    meta = client.get("/api/meta")
+    assert meta.status_code == 200
+    assert meta.json()["contract_version"] == "1.0.0"
+    assert meta.json()["mcp_endpoint"] == "/mcp"
     with SessionLocal() as db:
         assert len(db.scalars(select(Restaurant)).all()) == 120
         assert len(db.scalars(select(Dish)).all()) == 3000
@@ -293,6 +297,7 @@ def test_mcp_auth_and_end_to_end_tools(client: TestClient):
         },
     )
     assert init["result"]["serverInfo"]["name"] == "Twiggy Genie MCP"
+    assert init["result"]["serverInfo"]["version"] == "1.0.0"
 
     # List tools must contain all 8 required exact names
     tools_resp = _mcp_rpc(client, token, "tools/list")
@@ -308,6 +313,8 @@ def test_mcp_auth_and_end_to_end_tools(client: TestClient):
         "cancel_order",
     }
     assert expected_tools == tool_names
+    meta_tools = set(client.get("/api/meta").json()["mcp_tools"])
+    assert meta_tools == tool_names
 
     # End-to-end flow over MCP
     search = _mcp_call(client, token, "search_restaurants", {"city": "Bengaluru", "open_only": True})
@@ -317,9 +324,11 @@ def test_mcp_auth_and_end_to_end_tools(client: TestClient):
     assert menu["restaurant"]["id"] == "R001"
     safe_dish = menu["dishes"][0]
 
-    # Guardrail check over MCP: peanut dish must be blocked
+    # Guardrail check over MCP: peanut dish must be blocked AND set native MCP isError=True
     _rest, peanut_dish = _find_dish(is_open=True, contains_allergen="peanut")
-    blocked = _mcp_call(client, token, "add_to_cart", {"dish_id": peanut_dish.id, "quantity": 1})
+    blocked_rpc = _mcp_rpc(client, token, "tools/call", {"name": "add_to_cart", "arguments": {"dish_id": peanut_dish.id, "quantity": 1}})
+    assert blocked_rpc["result"].get("isError") is True
+    blocked = json.loads(blocked_rpc["result"]["content"][0]["text"])
     assert blocked["ok"] is False
     assert blocked["error"] == "ALLERGEN_VIOLATION"
 

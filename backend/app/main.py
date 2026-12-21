@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
@@ -54,10 +54,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_settings = get_settings()
+_origins = [o.strip() for o in _settings.cors_origins.split(",") if o.strip()] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_origins,
+    allow_credentials=("*" not in _origins),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -71,6 +74,33 @@ async def guardrail_error_handler(_request: Request, exc: GuardrailError):
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "twiggy-genie-backend"}
+
+
+@app.get("/api/meta")
+def api_meta():
+    """Public contract metadata so frontends & external MCP clients stay decoupled from internals."""
+    s = get_settings()
+    return {
+        "service": "twiggy-genie-core",
+        "contract_version": s.contract_version,
+        "mcp_endpoint": "/mcp",
+        "mcp_transport": "streamable_http",
+        "eval_token_endpoint": "/api/eval/token",
+        "approval_mode": s.approval_mode,
+        "high_value_threshold_rupees": s.high_value_order_threshold,
+        "delivery_fee_rupees": s.delivery_fee_rupees,
+        "supported_diets": ["veg", "jain", "eggetarian", "nonveg"],
+        "mcp_tools": [
+            "search_restaurants",
+            "get_menu",
+            "add_to_cart",
+            "view_cart",
+            "preview_order",
+            "place_order",
+            "track_order",
+            "cancel_order",
+        ],
+    }
 
 
 # ---------- Required eval contract ----------
@@ -114,12 +144,20 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
 
 
 @app.post("/api/auth/login", response_model=AuthResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
     email = payload.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if not user or not verify_password(payload.password, user.password_hash):
         raise GuardrailError("INVALID_CREDENTIALS", "Invalid email or password.", status_code=401)
     token = issue_auth_token(db, user)
+    # Also set HttpOnly session cookie so browser approval pages don't require pasting raw bearer tokens.
+    response.set_cookie(
+        key="twiggy_session",
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=get_settings().auth_token_ttl_hours * 3600,
+    )
     return AuthResponse(token=token, user=commerce.user_to_profile(user))
 
 
@@ -337,7 +375,7 @@ def post_reject_order(approval_id: str, user: User = Depends(get_current_user), 
 
 @app.get("/approve/{approval_id}", response_class=HTMLResponse)
 def approval_page(approval_id: str):
-    """Self-contained Twiggy approval page. NEVER auto-approves on load and never takes bearer tokens in URL."""
+    """Authenticated Twiggy approval page. Uses HttpOnly session login, NEVER auto-approves on load."""
     safe_id = "".join(c for c in approval_id if c.isalnum() or c in "-_")
     html = f"""<!doctype html>
 <html lang="en">
@@ -350,42 +388,63 @@ def approval_page(approval_id: str):
     .card {{ background:#1e293b; border:1px solid #334155; border-radius:16px; max-width:460px; width:100%; padding:1.5rem; box-shadow:0 20px 50px rgba(0,0,0,.4); }}
     h1 {{ font-size:1.25rem; margin:0 0 .5rem; }}
     p {{ color:#cbd5e1; font-size:.9rem; line-height:1.45; }}
-    input {{ width:100%; box-sizing:border-box; padding:.65rem .75rem; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#fff; margin:.5rem 0 1rem; }}
-    button {{ padding:.65rem 1rem; border:0; border-radius:10px; font-weight:600; cursor:pointer; }}
+    input {{ width:100%; box-sizing:border-box; padding:.65rem .75rem; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#fff; margin:.35rem 0 .75rem; }}
+    button {{ padding:.65rem 1rem; border:0; border-radius:10px; font-weight:600; cursor:pointer; margin-right:.4rem; }}
     .primary {{ background:#f97316; color:#fff; }}
-    .secondary {{ background:#334155; color:#fff; margin-left:.5rem; }}
-    .danger {{ background:#ef4444; color:#fff; margin-left:.5rem; }}
-    pre {{ background:#0f172a; padding:.75rem; border-radius:10px; overflow:auto; font-size:.8rem; color:#e2e8f0; }}
+    .approve {{ background:#22c55e; color:#fff; }}
+    .danger {{ background:#ef4444; color:#fff; }}
+    pre {{ background:#0f172a; padding:.75rem; border-radius:10px; overflow:auto; font-size:.8rem; color:#e2e8f0; margin-top:1rem; }}
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Twiggy Human Approval</h1>
-    <p>Approval ID: <strong>{safe_id}</strong><br/>Loading this page does <em>not</em> approve the order. Sign in with your Twiggy bearer token to review and explicitly approve or reject.</p>
-    <input id="tok" type="password" placeholder="Paste your Twiggy bearer token" />
-    <div>
-      <button class="primary" onclick="loadApproval()">Review Order</button>
-      <button class="primary" onclick="decide('approve')" id="btnApprove" style="display:none;background:#22c55e;">Approve Order</button>
+    <p>Approval ID: <strong>{safe_id}</strong><br/>Loading this page does <em>not</em> approve the order. Sign in with your Twiggy account to review and explicitly approve or reject.</p>
+    <div id="loginBox">
+      <input id="email" type="email" placeholder="Email (e.g. demo.veg@twiggy.local)" />
+      <input id="password" type="password" placeholder="Password" />
+      <button class="primary" onclick="signInAndLoad()">Sign In &amp; Review</button>
+    </div>
+    <div id="actions" style="margin-top:.75rem;">
+      <button class="primary" onclick="loadApproval()">Review With Current Session</button>
+      <button class="approve" onclick="decide('approve')" id="btnApprove" style="display:none;">Approve Order</button>
       <button class="danger" onclick="decide('reject')" id="btnReject" style="display:none;">Reject</button>
     </div>
     <pre id="out" style="display:none;"></pre>
   </div>
   <script>
     const ID = "{safe_id}";
-    function hdrs() {{ return {{ "Authorization": "Bearer " + document.getElementById("tok").value.trim() }}; }}
+    async function signInAndLoad() {{
+      const r = await fetch('/api/auth/login', {{
+        method: 'POST',
+        credentials: 'include',
+        headers: {{ 'Content-Type': 'application/json' }},
+        body: JSON.stringify({{
+          email: document.getElementById('email').value.trim(),
+          password: document.getElementById('password').value
+        }})
+      }});
+      if (!r.ok) {{
+        const out = document.getElementById('out'); out.style.display = 'block';
+        out.textContent = JSON.stringify(await r.json(), null, 2);
+        return;
+      }}
+      document.getElementById('loginBox').style.display = 'none';
+      await loadApproval();
+    }}
     async function loadApproval() {{
-      const r = await fetch(`/api/approvals/${{ID}}`, {{ headers: hdrs() }});
+      const r = await fetch(`/api/approvals/${{ID}}`, {{ credentials: 'include' }});
       const data = await r.json();
-      const out = document.getElementById("out"); out.style.display = "block";
+      const out = document.getElementById('out'); out.style.display = 'block';
       out.textContent = JSON.stringify(data, null, 2);
-      if (r.ok && data.status === "PENDING") {{
-        document.getElementById("btnApprove").style.display = "inline-block";
-        document.getElementById("btnReject").style.display = "inline-block";
+      if (r.ok && data.status === 'PENDING') {{
+        document.getElementById('btnApprove').style.display = 'inline-block';
+        document.getElementById('btnReject').style.display = 'inline-block';
       }}
     }}
     async function decide(action) {{
-      const r = await fetch(`/api/approvals/${{ID}}/${{action}}`, {{ method: "POST", headers: hdrs() }});
-      document.getElementById("out").textContent = JSON.stringify(await r.json(), null, 2);
+      const r = await fetch(`/api/approvals/${{ID}}/${{action}}`, {{ method: 'POST', credentials: 'include' }});
+      document.getElementById('out').textContent = JSON.stringify(await r.json(), null, 2);
     }}
   </script>
 </body>

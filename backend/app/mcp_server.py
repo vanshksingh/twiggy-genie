@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import contextvars
+import json
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import CallToolResult, TextContent
 from starlette.responses import JSONResponse
 
 from app import commerce
@@ -17,6 +19,7 @@ _current_user_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("m
 
 mcp = MCPServer(
     name="Twiggy Genie MCP",
+    version="1.0.0",
     instructions=(
         "Twiggy food delivery MCP server. Use these tools to search restaurants, inspect menus, "
         "manage the authenticated user's cart, preview orders (returns a confirmation_id), "
@@ -38,7 +41,14 @@ def _get_mcp_user(db) -> User:
     return user
 
 
-def _run_tool(fn) -> dict[str, Any]:
+def _error_result(payload: dict[str, Any]) -> CallToolResult:
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload))],
+        isError=True,
+    )
+
+
+def _run_tool(fn) -> dict[str, Any] | CallToolResult:
     with SessionLocal() as db:
         try:
             user = _get_mcp_user(db)
@@ -47,7 +57,7 @@ def _run_tool(fn) -> dict[str, Any]:
                 return result.model_dump()
             return result
         except GuardrailError as exc:
-            return {"ok": False, **exc.to_dict()}
+            return _error_result({"ok": False, **exc.to_dict()})
 
 
 @mcp.tool()
@@ -143,19 +153,83 @@ def preview_order(delivery_address: str | None = None) -> dict[str, Any]:
 
 
 @mcp.tool()
-def place_order(
+async def place_order(
     confirmation_id: str,
     confirm_high_value: bool = False,
+    ctx: Context | None = None,
 ) -> dict[str, Any]:
-    """Place an order using a valid, unexpired confirmation_id from preview_order. Orders above ₹2,000 require confirm_high_value=true."""
-    return _run_tool(
-        lambda db, user: commerce.place_order(
-            db,
-            user,
-            confirmation_id=confirmation_id,
-            confirm_high_value=confirm_high_value,
-        )
-    )
+    """Place an order using a valid, unexpired confirmation_id from preview_order.
+
+    When human approval is required (orders above ₹2,000, or all orders under APPROVAL_MODE=always),
+    this tool attempts native MCP URL-mode elicitation (`elicitation/create`) and falls back to
+    returning structured `approval_required` metadata with `approval_url` if the client cannot
+    handle URL elicitation.
+    """
+    with SessionLocal() as db:
+        try:
+            user = _get_mcp_user(db)
+            result = commerce.place_order(
+                db,
+                user,
+                confirmation_id=confirmation_id,
+                confirm_high_value=confirm_high_value,
+            )
+            return result.model_dump()
+        except GuardrailError as exc:
+            details = exc.details or {}
+            approval_url = details.get("approval_url")
+            approval_id = details.get("approval_id")
+            if (
+                exc.code in ("HUMAN_APPROVAL_REQUIRED", "HIGH_VALUE_RECONFIRM_REQUIRED")
+                and approval_url
+                and approval_id
+                and ctx is not None
+            ):
+                elicitation_sent = False
+                elicitation_action = None
+                try:
+                    elicit_res = await ctx.elicit_url(
+                        message=exc.message,
+                        url=approval_url,
+                        elicitation_id=approval_id,
+                    )
+                    elicitation_sent = True
+                    elicitation_action = getattr(elicit_res, "action", None)
+                except Exception:
+                    # Client doesn't support URL-mode elicitation (e.g. stateless HTTP / eval harness).
+                    # Fall back cleanly to structured approval_required response.
+                    elicitation_sent = False
+
+                # Even if client reports "accept", NEVER treat elicitation response as approval —
+                # independently verify pending_approvals in DB before retrying placement.
+                if elicitation_sent and elicitation_action == "accept":
+                    try:
+                        retry_user = _get_mcp_user(db)
+                        placed = commerce.place_order(
+                            db,
+                            retry_user,
+                            confirmation_id=confirmation_id,
+                            confirm_high_value=confirm_high_value,
+                        )
+                        return placed.model_dump()
+                    except GuardrailError as retry_exc:
+                        return _error_result(
+                            {
+                                "ok": False,
+                                "elicitation_sent": True,
+                                "elicitation_action": elicitation_action,
+                                **retry_exc.to_dict(),
+                            }
+                        )
+                return _error_result(
+                    {
+                        "ok": False,
+                        "elicitation_sent": elicitation_sent,
+                        "elicitation_action": elicitation_action,
+                        **exc.to_dict(),
+                    }
+                )
+            return _error_result({"ok": False, **exc.to_dict()})
 
 
 @mcp.tool()
