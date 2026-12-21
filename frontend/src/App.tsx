@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ChevronDown,
-  ChevronUp,
   CloudSun,
   History,
   Menu,
@@ -24,12 +22,14 @@ import { AuthModal } from './components/AuthModal';
 import { CardCarousels } from './components/CardCarousels';
 import { CartGroupDrawer } from './components/CartGroupDrawer';
 import { CityAvatar, DIET_TEXT_COLOR } from './components/CityAvatar';
+import { DeliveryProgressBar, RunningGenieIcon } from './components/DeliveryProgressBar';
 import { ElicitationCard } from './components/ElicitationCard';
 import { ExecutionTimeline } from './components/ExecutionTimeline';
 import { McpSetupModal } from './components/McpSetupModal';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { TypewriterRichText } from './components/RichText';
 import { SettingsModal } from './components/SettingsModal';
+import { SupportChatModal } from './components/SupportChatModal';
 import {
   ActivityUpdate,
   CardBundle,
@@ -46,8 +46,6 @@ import {
   ToolTraceItem,
   UserProfile,
 } from './types';
-
-const ORDER_STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const;
 
 function makeThread(title = 'New Chat'): ChatThread {
   return {
@@ -95,6 +93,7 @@ export default function App() {
   const [showMcpModal, setShowMcpModal] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
+  const [supportOrder, setSupportOrder] = useState<OrderRecord | null>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const [bannerExpandedManual, setBannerExpandedManual] = useState(false);
 
@@ -330,9 +329,9 @@ export default function App() {
               prev.map((m) => (m.id === botId ? { ...m, content: `Oops: ${errMsg}`, streaming: false } : m)),
             );
           },
-          onDone: () => {
+          onDone: (elapsedMs) => {
             mutateThreadMessages(originThreadId, (prev) =>
-              prev.map((m) => (m.id === botId ? { ...m, streaming: false } : m)),
+              prev.map((m) => (m.id === botId ? { ...m, streaming: false, ...(elapsedMs !== undefined ? { elapsedMs } : {}) } : m)),
             );
             setSending(false);
           },
@@ -382,14 +381,38 @@ export default function App() {
       );
       setCart(updated);
       setPreview(null);
-      setDrawerTab('cart');
-      setDrawerOpen(true);
     } catch (err) {
       setCartError(err instanceof Error ? err.message : 'Could not add dish');
       setDrawerTab('cart');
       setDrawerOpen(true);
     }
   };
+
+  const handleUpdateDishQty = async (d: DishCard, nextQty: number) => {
+    if (!token) return;
+    setCartError('');
+    try {
+      const updated =
+        nextQty <= 0
+          ? await apiFetch<Cart>(`/api/cart/items/${d.id}`, { method: 'DELETE' }, token)
+          : await apiFetch<Cart>(
+            `/api/cart/items/${d.id}`,
+            { method: 'PATCH', body: JSON.stringify({ quantity: nextQty }) },
+            token,
+          );
+      setCart(updated);
+      setPreview(null);
+    } catch (err) {
+      setCartError(err instanceof Error ? err.message : 'Could not update cart');
+      setDrawerTab('cart');
+      setDrawerOpen(true);
+    }
+  };
+
+  const cartQuantities: Record<string, number> = {};
+  for (const it of cart?.items || []) {
+    cartQuantities[it.dish_id] = it.quantity;
+  }
 
   const handleExploreRestaurant = (r: RestaurantCard) => {
     sendMessage(`Show me the menu for ${r.name} (${r.id})`);
@@ -447,7 +470,14 @@ export default function App() {
     'something nice',
   ];
 
-  const activeStepIdx = activeOrder ? ORDER_STEPS.indexOf(activeOrder.status as (typeof ORDER_STEPS)[number]) : -1;
+  const formatReorderPrompt = (o: OrderRecord): string => {
+    const valid = (o.items || []).filter((it) => it && it.dish_name);
+    if (!valid.length) return `Reorder my last order from ${o.restaurant_name}`;
+    const list = valid
+      .map((it) => (it.quantity && it.quantity > 1 ? `${it.quantity}x ${it.dish_name}` : it.dish_name))
+      .join(', ');
+    return `Reorder ${list} from ${o.restaurant_name}`;
+  };
 
   const composerForm = (
     <form
@@ -670,7 +700,7 @@ export default function App() {
                         onClick={(e) => {
                           e.stopPropagation();
                           setSidebarOpen(false);
-                          sendMessage(`Reorder ${o.items[0]?.dish_name || 'my last order'} from ${o.restaurant_name}`);
+                          sendMessage(formatReorderPrompt(o));
                         }}
                         className="text-[10px] font-bold text-orange-600 hover:underline cursor-pointer"
                       >
@@ -762,44 +792,45 @@ export default function App() {
           </button>
         </div>
 
-        {/* Floating Dynamic Active Order Delivery Pill (auto-minimizes while typing) */}
+        {/* Floating Dynamic Active Order Delivery Pill (auto-minimizes while typing; click opens live tracker) */}
         {activeOrder && (
           <div className="fixed top-3 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-8.5rem)] max-w-md pointer-events-auto">
             <button
               type="button"
-              onClick={() => setBannerExpandedManual((v) => !v)}
-              className={`w-full rounded-full sm:rounded-2xl border border-orange-200 bg-white/95 backdrop-blur shadow-lg text-left transition-all ${isBannerCompact ? 'px-3 py-1.5 flex items-center justify-between gap-2' : 'px-3.5 py-2.5 rounded-2xl'
-                }`}
+              onClick={() => setSelectedOrder(activeOrder)}
+              title="Open live delivery tracker"
+              className={`tw-press w-full border border-orange-200 bg-white/95 hover:border-orange-400 backdrop-blur shadow-lg text-left transition-all cursor-pointer ${
+                isBannerCompact
+                  ? 'rounded-full px-3 py-1.5 flex items-center justify-between gap-2'
+                  : 'rounded-2xl px-3.5 py-2.5'
+              }`}
             >
               {isBannerCompact ? (
                 <>
                   <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
-                    <img src="/assets/genie-lamp.png" alt="Order live" className="h-5 w-5 object-contain animate-lamp shrink-0" />
+                    <div className="scale-75 origin-left -mr-1.5 shrink-0">
+                      <RunningGenieIcon active={activeOrder.status !== 'DELIVERED'} />
+                    </div>
                     <span className="font-bold text-stone-900 truncate">{activeOrder.restaurant_name}</span>
                     <span className="text-orange-600 font-semibold shrink-0">{activeOrder.status.replace(/_/g, ' ')}</span>
                   </div>
-                  <ChevronDown className="h-3.5 w-3.5 text-stone-400 shrink-0" />
+                  <span className="text-[10px] font-bold text-stone-500 shrink-0">~{activeOrder.eta_minutes}m</span>
                 </>
               ) : (
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs min-w-0">
-                      <img src="/assets/genie-lamp.png" alt="Order live" className="h-6 w-6 object-contain animate-lamp shrink-0" />
                       <span className="font-bold text-stone-900 truncate">{activeOrder.restaurant_name}</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 shrink-0">
                         {activeOrder.status.replace(/_/g, ' ')}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1 text-[11px] text-stone-500 shrink-0">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 shrink-0">
                       <span>~{activeOrder.eta_minutes}m</span>
-                      <ChevronUp className="h-3.5 w-3.5" />
+                      <span className="text-[10px] text-orange-600 font-bold">Track</span>
                     </div>
                   </div>
-                  <div className="grid grid-cols-5 gap-1 mt-2">
-                    {ORDER_STEPS.map((s, idx) => (
-                      <div key={s} className={`h-1.5 rounded-full ${idx <= activeStepIdx ? 'bg-emerald-500' : 'bg-stone-200'}`} />
-                    ))}
-                  </div>
+                  <DeliveryProgressBar status={activeOrder.status} />
                 </div>
               )}
             </button>
@@ -844,7 +875,7 @@ export default function App() {
                     </div>
 
                     <div className="flex-1 min-w-0 flex flex-col items-start">
-                      <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} streaming={m.streaming} />
+                      <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} elapsedMs={m.elapsedMs} streaming={m.streaming} />
 
                       {m.content && (
                         <div className="max-w-[95%] sm:max-w-[92%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs bg-white text-stone-900 border border-stone-200 rounded-tl-sm animate-bubble-pop">
@@ -874,8 +905,10 @@ export default function App() {
                       {m.cards && (!liveMsgIds[m.id] || (!m.streaming && (!m.content || typedDoneIds[m.id]))) && (
                         <CardCarousels
                           cards={m.cards}
+                          cartQuantities={cartQuantities}
                           onExploreRestaurant={handleExploreRestaurant}
                           onQuickAddDish={handleQuickAddDish}
+                          onUpdateDishQty={handleUpdateDishQty}
                           onConfirmPreview={(p, hv) => handlePlaceOrder(p, hv)}
                         />
                       )}
@@ -996,8 +1029,16 @@ export default function App() {
           onClose={() => setSelectedOrder(null)}
           onReorder={(o) => {
             setSidebarOpen(false);
-            sendMessage(`Reorder ${o.items[0]?.dish_name || 'my last order'} from ${o.restaurant_name}`);
+            sendMessage(formatReorderPrompt(o));
           }}
+          onOpenHelp={(o) => setSupportOrder(o)}
+        />
+      )}
+      {supportOrder && (
+        <SupportChatModal
+          token={token}
+          order={supportOrder}
+          onClose={() => setSupportOrder(null)}
         />
       )}
       {showSettings && (

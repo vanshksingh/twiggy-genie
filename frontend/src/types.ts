@@ -157,6 +157,7 @@ export interface ChatMessage {
   toolCalls?: ToolTraceItem[];
   cards?: CardBundle | null;
   elicitation?: ElicitationPrompt | null;
+  elapsedMs?: number;
   streaming?: boolean;
 }
 

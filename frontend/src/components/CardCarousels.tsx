@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, Flame, MapPin, Plus, ShieldAlert, ShieldCheck, Star, Store } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Flame, MapPin, Minus, Plus, ShieldAlert, ShieldCheck, Star, Store } from 'lucide-react';
 import { CardBundle, DishCard, OrderPreview, RestaurantCard } from '../types';
 import { SkinnedToggle } from './SkinnedControls';
 
@@ -85,8 +85,10 @@ function FadedCarousel({ children }: { children: React.ReactNode }) {
 
 interface CardCarouselsProps {
   cards: CardBundle;
+  cartQuantities?: Record<string, number>;
   onExploreRestaurant: (r: RestaurantCard) => void;
   onQuickAddDish: (d: DishCard) => void;
+  onUpdateDishQty?: (d: DishCard, nextQty: number) => void;
   onConfirmPreview: (preview: OrderPreview, confirmHighValue: boolean) => void;
 }
 
@@ -121,8 +123,10 @@ function VegDot({ vegType, jain }: { vegType: string; jain?: boolean }) {
 
 export function CardCarousels({
   cards,
+  cartQuantities,
   onExploreRestaurant,
   onQuickAddDish,
+  onUpdateDishQty,
   onConfirmPreview,
 }: CardCarouselsProps) {
   const [hvChecked, setHvChecked] = useState(false);
@@ -179,41 +183,68 @@ export function CardCarousels({
       {/* Dish Carousel */}
       {cards.dishes && cards.dishes.length > 0 && (
         <FadedCarousel>
-          {cards.dishes.map((d, idx) => (
-            <div
-              key={d.id}
-              style={{ animationDelay: `${Math.min(idx * 55, 360)}ms` }}
-              className="tw-card-hover animate-carousel-pop snap-start shrink-0 w-52 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-xs hover:border-orange-300 flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-1 mb-1">
-                  <VegDot vegType={d.veg_type} jain={d.jain_friendly} />
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-stone-600">
-                    <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" /> {d.rating}
-                  </span>
-                </div>
-                <div className="text-xs font-bold text-stone-900 line-clamp-2 leading-snug">{d.name}</div>
-                {d.restaurant_name && (
-                  <div className="text-[10px] text-stone-500 truncate mt-0.5">{d.restaurant_name}</div>
-                )}
-                <div className="mt-2 flex items-center justify-between text-[11px]">
-                  <span className="font-extrabold text-stone-900 text-sm">₹{d.price}</span>
-                  <span className="inline-flex items-center gap-0.5 text-orange-600 font-medium" title={`Spice ${d.spice_level}/5`}>
-                    {Array.from({ length: Math.min(Math.max(d.spice_level, 0), 3) }).map((_, i) => (
-                      <Flame key={i} className="h-3 w-3 fill-orange-500 text-orange-500" />
-                    ))}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onQuickAddDish(d)}
-                className="tw-press mt-2.5 w-full inline-flex items-center justify-center gap-1 rounded-xl bg-stone-900 hover:bg-orange-500 text-white py-1.5 text-[11px] font-bold cursor-pointer"
+          {cards.dishes.map((d, idx) => {
+            const qty = cartQuantities?.[d.id] || 0;
+            return (
+              <div
+                key={d.id}
+                style={{ animationDelay: `${Math.min(idx * 55, 360)}ms` }}
+                className={`tw-card-hover animate-carousel-pop snap-start shrink-0 w-52 rounded-2xl border bg-white p-3.5 shadow-xs hover:border-orange-300 flex flex-col justify-between ${
+                  qty > 0 ? 'border-orange-300 ring-1 ring-orange-200/70' : 'border-stone-200/90'
+                }`}
               >
-                <Plus className="h-3 w-3" /> Add
-              </button>
-            </div>
-          ))}
+                <div>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <VegDot vegType={d.veg_type} jain={d.jain_friendly} />
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-stone-600">
+                      <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" /> {d.rating}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-stone-900 line-clamp-2 leading-snug">{d.name}</div>
+                  {d.restaurant_name && (
+                    <div className="text-[10px] text-stone-500 truncate mt-0.5">{d.restaurant_name}</div>
+                  )}
+                  <div className="mt-2 flex items-center justify-between text-[11px]">
+                    <span className="font-extrabold text-stone-900 text-sm">₹{d.price}</span>
+                    <span className="inline-flex items-center gap-0.5 text-orange-600 font-medium" title={`Spice ${d.spice_level}/5`}>
+                      {Array.from({ length: Math.min(Math.max(d.spice_level, 0), 3) }).map((_, i) => (
+                        <Flame key={i} className="h-3 w-3 fill-orange-500 text-orange-500" />
+                      ))}
+                    </span>
+                  </div>
+                </div>
+                {qty > 0 && onUpdateDishQty ? (
+                  <div className="mt-2.5 w-full inline-flex items-center justify-between rounded-xl bg-orange-50 border border-orange-300 text-orange-700 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateDishQty(d, qty - 1)}
+                      aria-label={`Remove one ${d.name}`}
+                      className="tw-press px-3 py-1.5 hover:bg-orange-100 cursor-pointer flex items-center justify-center"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="text-xs font-extrabold tabular-nums text-orange-900">{qty}</span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateDishQty(d, qty + 1)}
+                      aria-label={`Add one more ${d.name}`}
+                      className="tw-press px-3 py-1.5 hover:bg-orange-100 cursor-pointer flex items-center justify-center"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onQuickAddDish(d)}
+                    className="tw-press mt-2.5 w-full inline-flex items-center justify-center gap-1 rounded-xl bg-stone-900 hover:bg-orange-500 text-white py-1.5 text-[11px] font-bold cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" /> Add
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </FadedCarousel>
       )}
 

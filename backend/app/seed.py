@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -8,9 +9,11 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import SessionLocal, init_db
-from app.guardrails import normalize_city_profile
-from app.models import Dish, Restaurant, User
+from app.guardrails import evaluate_dish_safety, normalize_city_profile
+from app.models import Dish, Order, Restaurant, User
 from app.security import hash_password
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 DEMO_USERS = [
     {
@@ -33,7 +36,116 @@ DEMO_USERS = [
         "allergens": ["gluten"],
         "default_budget": 1000,
     },
+    {
+        "id": "usr_demo_nonveg",
+        "email": "demo.nonveg@twiggy.local",
+        "password": "password123",
+        "name": "Kabir (Non-Veg Demo)",
+        "city": "Hyderabad",
+        "diet": "nonveg",
+        "allergens": ["shellfish"],
+        "default_budget": 1000,
+    },
 ]
+
+
+def _seed_demo_orders(db: Session) -> int:
+    """Seed idempotent DELIVERED order history across all meal slots so G2 preferences work any time of day."""
+    added = 0
+    now_ist = datetime.now(IST)
+    # 6 past orders covering morning (09:00), lunch (13:30), and dinner (20:30) IST
+    slots = [
+        (1, 20, 30),
+        (2, 13, 30),
+        (4, 9, 0),
+        (5, 20, 15),
+        (7, 13, 15),
+        (9, 9, 30),
+    ]
+    for u in DEMO_USERS:
+        user = db.scalar(select(User).where(User.email == u["email"]))
+        if not user:
+            continue
+        existing_cnt = db.scalar(select(func.count(Order.id)).where(Order.user_id == user.id)) or 0
+        if existing_cnt > 0:
+            continue
+
+        rests = db.scalars(
+            select(Restaurant)
+            .where(Restaurant.city == user.city, Restaurant.is_open.is_(True))
+            .order_by(Restaurant.rating.desc(), Restaurant.id.asc())
+        ).all()
+        chosen_rest = None
+        chosen_dishes: list[Dish] = []
+        for r in rests:
+            dishes = db.scalars(
+                select(Dish).where(Dish.restaurant_id == r.id).order_by(Dish.rating.desc(), Dish.price.asc())
+            ).all()
+            safe = [d for d in dishes if evaluate_dish_safety(user, d)[0]]
+            if user.diet == "nonveg":
+                nv = [d for d in safe if d.veg_type == "nonveg"]
+                if len(nv) >= 1 and len(safe) >= 2:
+                    chosen_rest = r
+                    chosen_dishes = nv[:1] + [d for d in safe if d.id != nv[0].id][:2]
+                    break
+            elif len(safe) >= 3:
+                chosen_rest = r
+                chosen_dishes = safe[:3]
+                break
+
+        if not chosen_rest or not chosen_dishes:
+            continue
+
+        for idx, (days_ago, hour, minute) in enumerate(slots):
+            placed_ist = (now_ist - timedelta(days=days_ago)).replace(hour=hour, minute=minute, second=0, microsecond=0)
+            placed_utc = placed_ist.astimezone(timezone.utc)
+            # Repeat the primary favorite dish across several orders so "your usual" stays strong all day
+            primary = chosen_dishes[0]
+            pair_dish = chosen_dishes[1] if idx % 2 == 0 and len(chosen_dishes) > 1 else chosen_dishes[-1]
+            order_dishes = [primary] if idx % 3 == 2 else [primary, pair_dish]
+            items_json = []
+            subtotal = 0
+            for d in order_dishes:
+                items_json.append(
+                    {
+                        "dish_id": d.id,
+                        "dish_name": d.name,
+                        "restaurant_id": chosen_rest.id,
+                        "restaurant_name": chosen_rest.name,
+                        "veg_type": d.veg_type,
+                        "jain_friendly": bool(d.jain_friendly),
+                        "spice_level": d.spice_level,
+                        "quantity": 1,
+                        "unit_price": d.price,
+                        "line_total": d.price,
+                    }
+                )
+                subtotal += d.price
+
+            oid = f"ORD-SEED-{user.id[-4:].upper()}-{idx + 1}"
+            conf_id = f"CNF-SEED-{user.id[-4:].upper()}-{idx + 1}"
+            if db.get(Order, oid):
+                continue
+            db.add(
+                Order(
+                    id=oid,
+                    user_id=user.id,
+                    restaurant_id=chosen_rest.id,
+                    confirmation_id=conf_id,
+                    items=items_json,
+                    subtotal=subtotal,
+                    delivery_fee=0,
+                    total=subtotal,
+                    eta_minutes=28 + (idx % 3) * 4,
+                    delivery_address=user.address,
+                    status="DELIVERED",
+                    status_updated_at=placed_utc + timedelta(minutes=32),
+                    placed_at=placed_utc,
+                    manual_stage_offset=5,
+                )
+            )
+            added += 1
+    return added
 
 
 def seed_database(db: Session | None = None, dataset_dir: str | Path | None = None) -> dict[str, int]:
@@ -116,6 +228,8 @@ def seed_database(db: Session | None = None, dataset_dir: str | Path | None = No
                 stats["demo_users_added"] += 1
 
         from app.sanitization.pipeline import ingest_restaurant_descriptions
+        db.commit()
+        stats["demo_orders_added"] = _seed_demo_orders(db)
         db.commit()
         stats["sanitization"] = ingest_restaurant_descriptions(db, use_llm=False)  # type: ignore[assignment]
         return stats
