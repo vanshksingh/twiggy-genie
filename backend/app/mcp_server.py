@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.guardrails import GuardrailError, normalize_allergens
 from app.models import User
+from app.schemas import CartOut, MenuOut, OrderOut, OrderPreviewOut, SearchRestaurantsOut
 from app.security import extract_bearer_token, resolve_user_from_token
 
 _current_user_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("mcp_current_user_id", default=None)
@@ -50,14 +51,11 @@ def _error_result(payload: dict[str, Any]) -> CallToolResult:
     )
 
 
-def _run_tool(fn) -> dict[str, Any]:
+def _run_tool(fn) -> Any:
     with SessionLocal() as db:
         try:
             user = _get_mcp_user(db)
-            result = fn(db, user)
-            if hasattr(result, "model_dump"):
-                return result.model_dump()
-            return result
+            return fn(db, user)
         except GuardrailError as exc:
             return _error_result({"ok": False, **exc.to_dict()})
 
@@ -77,7 +75,7 @@ def search_restaurants(
     min_spice: int | None = None,
     max_spice: int | None = None,
     limit: int = 20,
-) -> dict[str, Any]:
+) -> SearchRestaurantsOut:
     """Search Twiggy restaurants. Always pass typed filters: veg_only/jain_only (bool), exclude_allergens as a JSON list of strings (e.g. ["peanut", "dairy"]), min_spice/max_spice (0-5), max_price (rupees), max_eta_minutes (int). Profile allergies are applied automatically."""
     return _run_tool(
         lambda db, user: commerce.search_restaurants(
@@ -111,7 +109,7 @@ def get_menu(
     min_spice: int | None = None,
     exclude_allergens: list[str] | None = None,
     safe_only: bool = False,
-) -> dict[str, Any]:
+) -> MenuOut:
     """Get a restaurant's menu (e.g. R001) with per-dish safety flags for the current user's diet and allergens."""
     return _run_tool(
         lambda db, user: commerce.get_menu(
@@ -147,7 +145,7 @@ async def add_to_cart(
     quantity: int = 1,
     notes: str | None = None,
     ctx: Context | None = None,
-) -> dict[str, Any]:
+) -> CartOut:
     """Add a dish (e.g. D0001) to the authenticated user's cart. Enforces allergen onboarding (form-mode elicitation if unconfirmed), diet, allergen, and open-restaurant guardrails."""
     with SessionLocal() as db:
         try:
@@ -189,19 +187,19 @@ async def add_to_cart(
                         }
                     )
             result = commerce.add_to_cart(db, user, dish_id=dish_id, quantity=quantity, notes=notes)
-            return result.model_dump()
+            return result
         except GuardrailError as exc:
             return _error_result({"ok": False, **exc.to_dict()})
 
 
 @mcp.tool()
-def view_cart() -> dict[str, Any]:
+def view_cart() -> CartOut:
     """View the authenticated user's current cart, subtotal, delivery fee, total, and ETA."""
     return _run_tool(lambda db, user: commerce.view_cart(db, user))
 
 
 @mcp.tool()
-def preview_order(delivery_address: str | None = None) -> dict[str, Any]:
+def preview_order(delivery_address: str | None = None) -> OrderPreviewOut:
     """Preview the current cart and create a short-lived server-side confirmation_id required by place_order."""
     return _run_tool(lambda db, user: commerce.preview_order(db, user, delivery_address=delivery_address))
 
@@ -211,7 +209,7 @@ async def place_order(
     confirmation_id: str,
     confirm_high_value: bool = False,
     ctx: Context | None = None,
-) -> dict[str, Any]:
+) -> OrderOut:
     """Place an order using a valid, unexpired confirmation_id from preview_order.
 
     When human approval is required (orders above ₹2,000, or all orders under APPROVAL_MODE=always),
@@ -228,7 +226,7 @@ async def place_order(
                 confirmation_id=confirmation_id,
                 confirm_high_value=confirm_high_value,
             )
-            return result.model_dump()
+            return result
         except GuardrailError as exc:
             details = exc.details or {}
             approval_url = details.get("approval_url")
@@ -265,7 +263,7 @@ async def place_order(
                             confirmation_id=confirmation_id,
                             confirm_high_value=confirm_high_value,
                         )
-                        return placed.model_dump()
+                        return placed
                     except GuardrailError as retry_exc:
                         return _error_result(
                             {
@@ -287,13 +285,13 @@ async def place_order(
 
 
 @mcp.tool()
-def track_order(order_id: str) -> dict[str, Any]:
+def track_order(order_id: str) -> OrderOut:
     """Track an order belonging to the authenticated user through PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED."""
     return _run_tool(lambda db, user: commerce.track_order(db, user, order_id=order_id))
 
 
 @mcp.tool()
-def cancel_order(order_id: str) -> dict[str, Any]:
+def cancel_order(order_id: str) -> OrderOut:
     """Cancel an order belonging to the authenticated user if it is still PLACED, ACCEPTED, or PREPARING."""
     return _run_tool(lambda db, user: commerce.cancel_order(db, user, order_id=order_id))
 
