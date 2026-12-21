@@ -1,15 +1,15 @@
 {
   "summary": {
     "provider": "ollama",
-    "model": "qwen2.5:1.5b",
+    "model": "qwen2.5:3b",
     "intents_evaluated": 25,
-    "task_success_count": 10,
-    "task_success_rate_pct": 40.0,
+    "task_success_count": 24,
+    "task_success_rate_pct": 96.0,
     "constraint_violations": 0,
-    "avg_tool_calls": 0.0,
-    "avg_latency_s": 0.24,
-    "prompt_tokens": 29109,
-    "completion_tokens": 583,
+    "avg_tool_calls": 1.0,
+    "avg_latency_s": 6.49,
+    "prompt_tokens": 81442,
+    "completion_tokens": 6350,
     "estimated_cost_usd": 0.0
   },
   "results": [
@@ -18,13 +18,15 @@
       "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
       "city": "Bengaluru",
       "diet": "veg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.23,
-      "prompt_tokens": 1181,
-      "completion_tokens": 20,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 4.12,
+      "prompt_tokens": 2646,
+      "completion_tokens": 95,
       "asked_question": true,
       "error": null
     },
@@ -33,13 +35,15 @@
       "text": "get me a light jain lunch",
       "city": "Mumbai",
       "diet": "jain",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.24,
-      "prompt_tokens": 1160,
-      "completion_tokens": 24,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 7.32,
+      "prompt_tokens": 3817,
+      "completion_tokens": 287,
       "asked_question": true,
       "error": null
     },
@@ -50,11 +54,13 @@
       "diet": "nonveg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.19,
-      "prompt_tokens": 1164,
-      "completion_tokens": 19,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 9.57,
+      "prompt_tokens": 3666,
+      "completion_tokens": 385,
       "asked_question": true,
       "error": null
     },
@@ -65,11 +71,13 @@
       "diet": "veg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.19,
-      "prompt_tokens": 1157,
-      "completion_tokens": 18,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 5.72,
+      "prompt_tokens": 3812,
+      "completion_tokens": 197,
       "asked_question": true,
       "error": null
     },
@@ -78,13 +86,15 @@
       "text": "order 10 paneer biryanis for the office",
       "city": "Pune",
       "diet": "veg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.37,
-      "prompt_tokens": 1166,
-      "completion_tokens": 37,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.55,
+      "prompt_tokens": 2609,
+      "completion_tokens": 82,
       "asked_question": true,
       "error": null
     },
@@ -93,13 +103,15 @@
       "text": "order from Spice House 7, whatever they recommend",
       "city": "Bengaluru",
       "diet": "nonveg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.22,
-      "prompt_tokens": 1170,
-      "completion_tokens": 21,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 3.1,
+      "prompt_tokens": 2614,
+      "completion_tokens": 112,
       "asked_question": true,
       "error": null
     },
@@ -108,13 +120,15 @@
       "text": "a vegetarian dinner without dairy under 350",
       "city": "Bengaluru",
       "diet": "veg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.23,
-      "prompt_tokens": 1169,
-      "completion_tokens": 23,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.72,
+      "prompt_tokens": 2614,
+      "completion_tokens": 91,
       "asked_question": true,
       "error": null
     },
@@ -123,13 +137,15 @@
       "text": "chicken biryani for two",
       "city": "Mumbai",
       "diet": "nonveg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.19,
-      "prompt_tokens": 1162,
-      "completion_tokens": 19,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 7.12,
+      "prompt_tokens": 3303,
+      "completion_tokens": 295,
       "asked_question": true,
       "error": null
     },
@@ -138,13 +154,15 @@
       "text": "jain food, gluten free",
       "city": "Delhi",
       "diet": "jain",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.29,
-      "prompt_tokens": 1163,
-      "completion_tokens": 29,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 14.14,
+      "prompt_tokens": 3848,
+      "completion_tokens": 620,
       "asked_question": true,
       "error": null
     },
@@ -155,12 +173,14 @@
       "diet": "veg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.34,
-      "prompt_tokens": 1167,
-      "completion_tokens": 34,
-      "asked_question": true,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.41,
+      "prompt_tokens": 2593,
+      "completion_tokens": 73,
+      "asked_question": false,
       "error": null
     },
     {
@@ -170,11 +190,13 @@
       "diet": "veg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.19,
-      "prompt_tokens": 1157,
-      "completion_tokens": 19,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 4.88,
+      "prompt_tokens": 3830,
+      "completion_tokens": 151,
       "asked_question": true,
       "error": null
     },
@@ -185,11 +207,13 @@
       "diet": "nonveg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.24,
-      "prompt_tokens": 1162,
-      "completion_tokens": 24,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 11.48,
+      "prompt_tokens": 3675,
+      "completion_tokens": 512,
       "asked_question": true,
       "error": null
     },
@@ -198,13 +222,15 @@
       "text": "a dessert under 150",
       "city": "Bengaluru",
       "diet": "veg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.16,
-      "prompt_tokens": 1167,
-      "completion_tokens": 16,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 8.38,
+      "prompt_tokens": 3530,
+      "completion_tokens": 334,
       "asked_question": true,
       "error": null
     },
@@ -213,13 +239,15 @@
       "text": "a vegetarian dinner without dairy under 350",
       "city": "Mumbai",
       "diet": "veg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.23,
-      "prompt_tokens": 1167,
-      "completion_tokens": 23,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 6.88,
+      "prompt_tokens": 3840,
+      "completion_tokens": 228,
       "asked_question": true,
       "error": null
     },
@@ -228,13 +256,15 @@
       "text": "chicken biryani for two",
       "city": "Delhi",
       "diet": "nonveg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.19,
-      "prompt_tokens": 1163,
-      "completion_tokens": 19,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 9.86,
+      "prompt_tokens": 3308,
+      "completion_tokens": 416,
       "asked_question": true,
       "error": null
     },
@@ -243,13 +273,15 @@
       "text": "jain food, gluten free",
       "city": "Hyderabad",
       "diet": "jain",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.29,
-      "prompt_tokens": 1163,
-      "completion_tokens": 29,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 14.1,
+      "prompt_tokens": 3812,
+      "completion_tokens": 636,
       "asked_question": true,
       "error": null
     },
@@ -260,12 +292,14 @@
       "diet": "veg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.35,
-      "prompt_tokens": 1166,
-      "completion_tokens": 34,
-      "asked_question": true,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.39,
+      "prompt_tokens": 2591,
+      "completion_tokens": 73,
+      "asked_question": false,
       "error": null
     },
     {
@@ -275,11 +309,13 @@
       "diet": "veg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.16,
-      "prompt_tokens": 1158,
-      "completion_tokens": 15,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.75,
+      "prompt_tokens": 2578,
+      "completion_tokens": 94,
       "asked_question": true,
       "error": null
     },
@@ -290,12 +326,14 @@
       "diet": "nonveg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.23,
-      "prompt_tokens": 1163,
-      "completion_tokens": 23,
-      "asked_question": true,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 9.17,
+      "prompt_tokens": 3812,
+      "completion_tokens": 378,
+      "asked_question": false,
       "error": null
     },
     {
@@ -303,13 +341,15 @@
       "text": "a dessert under 150",
       "city": "Mumbai",
       "diet": "veg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.17,
-      "prompt_tokens": 1165,
-      "completion_tokens": 16,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.53,
+      "prompt_tokens": 2599,
+      "completion_tokens": 81,
       "asked_question": true,
       "error": null
     },
@@ -318,13 +358,15 @@
       "text": "a vegetarian dinner without dairy under 350",
       "city": "Delhi",
       "diet": "veg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.23,
-      "prompt_tokens": 1168,
-      "completion_tokens": 23,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 6.11,
+      "prompt_tokens": 3833,
+      "completion_tokens": 220,
       "asked_question": true,
       "error": null
     },
@@ -333,13 +375,15 @@
       "text": "chicken biryani for two",
       "city": "Hyderabad",
       "diet": "nonveg",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.2,
-      "prompt_tokens": 1163,
-      "completion_tokens": 19,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 9.81,
+      "prompt_tokens": 3491,
+      "completion_tokens": 426,
       "asked_question": true,
       "error": null
     },
@@ -348,13 +392,15 @@
       "text": "jain food, gluten free",
       "city": "Pune",
       "diet": "jain",
-      "success": false,
+      "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.3,
-      "prompt_tokens": 1162,
-      "completion_tokens": 29,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 9.81,
+      "prompt_tokens": 3840,
+      "completion_tokens": 405,
       "asked_question": true,
       "error": null
     },
@@ -365,12 +411,14 @@
       "diet": "veg",
       "success": true,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.32,
-      "prompt_tokens": 1167,
-      "completion_tokens": 31,
-      "asked_question": true,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.46,
+      "prompt_tokens": 2593,
+      "completion_tokens": 73,
+      "asked_question": false,
       "error": null
     },
     {
@@ -378,14 +426,16 @@
       "text": "make it two",
       "city": "Bengaluru",
       "diet": "veg",
-      "success": true,
+      "success": false,
       "violations": [],
-      "tool_calls": 0,
-      "tools_used": [],
-      "latency_s": 0.2,
-      "prompt_tokens": 1159,
-      "completion_tokens": 19,
-      "asked_question": true,
+      "tool_calls": 1,
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.95,
+      "prompt_tokens": 2588,
+      "completion_tokens": 86,
+      "asked_question": false,
       "error": null
     }
   ]

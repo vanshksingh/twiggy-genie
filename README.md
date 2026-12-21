@@ -124,16 +124,18 @@ cd backend
 
 ## Eval Results (M6 Baseline)
 
-Strict grader: concrete ordering/search intents require ≥1 real MCP tool call (zero-tool replies fail). Full output in [backend/scripts/eval_results.json](backend/scripts/eval_results.json).
+Strict grader: concrete ordering/search intents require ≥1 real MCP tool call (zero-tool replies fail). Full output in [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`) and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
 
-| Metric | `qwen2.5:1.5b` (Ollama baseline) |
-| --- | --- |
-| Intents evaluated | 25 |
-| Task success rate | 40.0% (10/25) |
-| Constraint violations | 0 |
-| Avg tool calls | 0.0 |
-| Avg latency | 0.24s |
-| Estimated cost | $0.00000 |
+| Metric | `qwen2.5:1.5b` (Ollama) | `qwen2.5:3b` (Ollama) |
+| --- | --- | --- |
+| Intents evaluated | 25 | 25 |
+| Task success rate | 40.0% (10/25) | **96.0% (24/25)** |
+| Constraint violations | **0** | **0** |
+| Avg tool calls | 0.0 | **1.0** |
+| Avg latency | 0.71s | 6.49s |
+| Estimated cost | $0.00000 | $0.00000 |
+
+*(Only failure on `qwen2.5:3b`: intent #25 `"make it two"` called `view_cart` without asking a clarifying question.)*
 
 ## AI Usage Log
 

@@ -17,7 +17,7 @@ OrderStatus = Literal[
 
 class EvalTokenRequest(BaseModel):
     diet: DietType = "veg"
-    allergens: list[str] = Field(default_factory=list)
+    allergens: list[str] | None = None
     city: str = "Bengaluru"
     budget: int = Field(default=500, ge=0)
     address: str | None = None
@@ -37,7 +37,7 @@ class SignupRequest(BaseModel):
     address: str | None = None
     city: str = "Bengaluru"
     diet: DietType = "veg"
-    allergens: list[str] = Field(default_factory=list)
+    allergens: list[str] | None = None
     default_budget: int = Field(default=500, ge=0)
 
 
@@ -65,6 +65,7 @@ class UserProfileOut(BaseModel):
     lng: float
     diet: str
     allergens: list[str]
+    allergens_confirmed: bool = True
     default_budget: int
 
 

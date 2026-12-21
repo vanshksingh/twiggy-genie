@@ -108,6 +108,7 @@ def seed_database(db: Session | None = None, dataset_dir: str | Path | None = No
                         lng=lng,
                         diet=u["diet"],
                         allergens=u["allergens"],
+                        allergens_confirmed=True,
                         default_budget=u["default_budget"],
                         is_eval_user=False,
                     )
