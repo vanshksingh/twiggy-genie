@@ -1,18 +1,21 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi import Body, Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import commerce
+from app import commerce, extras
 from app.config import get_settings
-from app.db import get_db, init_db
+from app.db import SessionLocal, get_db, init_db
 from app.guardrails import GuardrailError, normalize_allergens, normalize_city_profile
+from app.hinglish import normalize_hinglish_query
 from app.mcp_server import mcp_authenticated_app, mcp_http_app
 from app.models import User
 from app.schemas import (
@@ -353,6 +356,114 @@ def post_cancel_order(order_id: str, user: User = Depends(get_current_user), db:
 @app.post("/api/orders/{order_id}/advance", response_model=OrderOut)
 def post_advance_order(order_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return commerce.advance_order(db, user, order_id=order_id)
+
+
+# ---------- G3: Live Order Tracking via SSE ----------
+
+
+@app.get("/api/orders/{order_id}/events")
+async def stream_order_events(
+    order_id: str,
+    max_events: int = Query(default=20, ge=1, le=60),
+    interval_seconds: float = Query(default=2.0, ge=0.2, le=10.0),
+    user: User = Depends(get_current_user),
+):
+    """Server-Sent Events stream pushing order lifecycle transitions (serverless-friendly bounded stream)."""
+    user_id = user.id
+
+    async def event_gen():
+        last_status = None
+        for i in range(max_events):
+            with SessionLocal() as db:
+                u = db.get(User, user_id)
+                if not u:
+                    break
+                try:
+                    out = commerce.track_order(db, u, order_id=order_id)
+                except GuardrailError as exc:
+                    yield f"event: error\ndata: {json.dumps(exc.to_dict())}\n\n"
+                    return
+                if out.status != last_status or i == 0:
+                    last_status = out.status
+                    yield f"event: status\ndata: {json.dumps(out.model_dump())}\n\n"
+                if out.status in ("DELIVERED", "CANCELLED"):
+                    yield f"event: done\ndata: {json.dumps({'order_id': out.order_id, 'status': out.status})}\n\n"
+                    return
+            await asyncio.sleep(interval_seconds)
+
+    return StreamingResponse(event_gen(), media_type="text/event-stream")
+
+
+# ---------- G2: Preference Memory from Past Orders ----------
+
+
+@app.get("/api/preferences/summary")
+def get_preferences(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return extras.get_preference_summary(db, user)
+
+
+# ---------- B2: Hinglish Query Normalization ----------
+
+
+@app.post("/api/nlu/normalize-hinglish")
+def post_normalize_hinglish(payload: dict = Body(...)):
+    return normalize_hinglish_query(str(payload.get("text", "")))
+
+
+# ---------- B3: Group Orders via Shared Invite Link ----------
+
+
+@app.post("/api/groups", status_code=201)
+def post_create_group(
+    payload: dict = Body(default_factory=dict),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return extras.create_group_order(db, user, title=str(payload.get("title", "Group Order")))
+
+
+@app.get("/api/groups/{invite_code}")
+def get_group(invite_code: str, db: Session = Depends(get_db)):
+    return extras.get_group_order(db, invite_code)
+
+
+@app.post("/api/groups/{invite_code}/items")
+def post_group_item(
+    invite_code: str,
+    payload: dict = Body(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return extras.add_group_order_item(
+        db,
+        user,
+        invite_code=invite_code,
+        dish_id=str(payload.get("dish_id", "")),
+        quantity=int(payload.get("quantity", 1)),
+    )
+
+
+@app.delete("/api/groups/{invite_code}/items/{item_id}")
+def delete_group_item(
+    invite_code: str,
+    item_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return extras.remove_group_order_item(db, user, invite_code=invite_code, item_id=item_id)
+
+
+# ---------- B4: Time-of-Day & Weather Suggestions ----------
+
+
+@app.get("/api/suggestions")
+def get_suggestions(
+    city: str | None = None,
+    live_weather: bool = True,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return extras.get_contextual_suggestions(db, user, city=city, use_live_weather=live_weather)
 
 
 # ---------- Human Approval / MCP URL-Mode Elicitation ----------

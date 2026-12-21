@@ -1,45 +1,83 @@
 # Twiggy Genie — Architecture
 
-Twiggy Genie is intentionally split into **independently deployable services** connected only by versioned HTTP and MCP contracts, so the Genie web frontend or agent can change without ever breaking external MCP clients (Claude Desktop, Cursor, MCP Inspector).
+Twiggy Genie is split into **independently deployable services** connected only by versioned HTTP and MCP contracts, so the Genie web frontend or agent can evolve without ever breaking external MCP clients (Claude Desktop, Cursor, MCP Inspector).
 
 ```mermaid
 flowchart LR
     subgraph Clients["Clients (Decoupled)"]
         EXT["External AI Assistants\n(Claude Desktop, Cursor, MCP Inspector)"]
-        WEB["Genie Web App\n(frontend/ — React + Vite)"]
-        AGENT["Genie Agent\n(genie/ — talks ONLY to /mcp)"]
+        WEB["Genie Web App\n(frontend/ — planned React + Vite)"]
+        AGENT["Genie Agent\n(genie/ — planned, talks ONLY to /mcp)"]
     end
 
     subgraph Core["Twiggy Core Service (backend/)"]
-        API["FastAPI Commerce REST API\n/api/* & /approve/{id}"]
-        MCP["Streamable HTTP MCP Server\n/mcp (Bearer Auth, Stateless)"]
+        API["FastAPI Commerce & Extras API\n/api/* · /api/orders/{id}/events (SSE) · /approve/{id}"]
+        MCP["Streamable HTTP MCP Server\n/mcp (Bearer Auth, Stateless, Exact 8 Tools)"]
+        RES["Read-Only MCP Resources\ntwiggy://preferences · twiggy://suggestions"]
         GUARD["Hard-Coded Guardrails\n(Diet, Allergens, Closed, >₹2,000, Versions)"]
-        SVC["Shared Domain Layer\n(commerce.py)"]
+        SEARCH["RapidFuzz + Dish-Level Search\n+ Hinglish Safety-Net Fallback"]
+        SVC["Shared Domain Layer\n(commerce.py & extras.py)"]
         SAN["Ingestion Sanitization Pipeline\n(app/sanitization/)"]
     end
 
     subgraph Storage["Persistence"]
-        DB["SQLite (local) / Neon Postgres (prod)\nraw vs sanitized tables separated"]
+        DB["SQLite (local) / Neon Postgres (prod)\nrestaurant_descriptions isolated from API/MCP"]
     end
 
     EXT -- "MCP Streamable HTTP\nAuthorization: Bearer" --> MCP
     AGENT -- "MCP Streamable HTTP\nAuthorization: Bearer" --> MCP
-    WEB -- "REST / SSE\nAuthorization: Bearer" --> API
+    WEB -- "REST / SSE\nCookie or Bearer" --> API
     WEB -. "Chat" .-> AGENT
 
     API --> SVC
     MCP --> SVC
+    MCP --> RES
+    RES --> SVC
     SVC --> GUARD
+    SVC --> SEARCH
     SVC --> DB
     SAN --> DB
 ```
 
 ## Key Architectural Decisions
 
-1. **Single source of truth, zero frontend coupling:** Both the REST API and `/mcp` call `app/commerce.py` and `app/guardrails.py`. Neither imports anything from `frontend/` or any LLM agent code. Contract metadata is exposed at `GET /api/meta` (`contract_version: "1.0.0"`).
-2. **Server-owned confirmation & approval state:** `place_order` requires an unexpired, unused, same-user `confirmation_id` from `preview_order` with matching `cart_version`, `address_version`, and `total_paise`. An atomic conditional `UPDATE` prevents concurrent double-order race conditions. High-value orders (`> ₹2,000`, or all orders when `APPROVAL_MODE=always`) create a `pending_approvals` record and surface URL-mode elicitation pointing to `/approve/{approval_id}` (never carrying bearer tokens in the URL and never auto-approving on `GET`).
-3. **Ingestion-time prompt-injection sanitization:** Restaurant descriptions are processed once at ingestion (`app/sanitization/`) and stored separately in `restaurant_descriptions` (`raw_description` vs `sanitized_description`, plus `sanitization_status`, `source_hash`, `removed_segments`, `model_name`, `prompt_version`). Deterministic validation rejects hallucinated or reordered LLM output and fails closed (`withheld` / `failed`). API and MCP handlers only read `sanitized_description`.
-4. **Stateless MCP & timestamp-driven simulator:** `/mcp` runs with `stateless_http=True, json_response=True`, and order status (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) is computed deterministically from `placed_at` elapsed time — so server restarts and serverless cold starts never drop state.
-5. **Trade-offs:**
-   - Default `APPROVAL_MODE=high_value_only` keeps automated eval harnesses working smoothly on standard orders while enforcing human approval above `₹2,000`; `APPROVAL_MODE=always` locks down every purchase for interactive MCP clients.
-   - Deterministic pre-screen runs during local seed with zero external LLM cost; the context-isolated LLM classifier (`use_llm=True`) runs only on new/changed `source_hash` descriptions.
+1. **Decoupled Core & Contract Versioning:** Both the REST API and `/mcp` call `app/commerce.py`, `app/extras.py`, and `app/guardrails.py`. Neither imports anything from `frontend/` or any LLM agent code. `GET /api/meta` exposes `contract_version: "1.0.0"`, `mcp_endpoint`, `approval_mode`, and exact `mcp_tools`, enforced by a contract regression test against `POST /mcp` `tools/list`.
+2. **Exact 8-Tool MCP Contract + Read-Only Bonus Resources:** Automated graders expect the exact 8 tool names on `/mcp`. Bonus capabilities **G2** (preference memory) and **B4** (time-of-day/weather suggestions) are exposed as **read-only MCP Resources** (`twiggy://preferences`, `twiggy://suggestions`) plus REST endpoints, alongside **G3** (bounded SSE stream at `/api/orders/{id}/events`), **B2** (Hinglish normalizer), and **B3** (group orders with per-friend guardrails).
+3. **Server-Owned Confirmation, Versions & Native URL-Mode Elicitation:**
+   - `preview_order` creates an immutable `order_confirmations` snapshot with `cart_version`, `address_version`, `total_paise`, SHA-256 `cart_hash`, and TTL.
+   - `place_order` validates owner, expiry, `cart_version`, `address_version`, live `total_paise`, and fresh diet/allergen rules, then claims the confirmation via an **atomic conditional `UPDATE`** (preventing concurrent double-order races).
+   - High-value orders (`> ₹2,000`, or every order when `APPROVAL_MODE=always`) create a `pending_approvals` record and trigger `mcp 2.4.0`’s native **`ctx.elicit_url(...)`** toward `/approve/{approval_id}` (cookie-authenticated email/password login, never auto-approving on `GET`, never putting bearer tokens in the URL). Stateless clients that do not support elicitation receive a structured `approval_required` fallback with `approval_url` and native MCP **`isError: true`**.
+4. **Ingestion-Time Prompt-Injection Sanitization (`app/sanitization/`):**
+   - `restaurant_descriptions` stores `raw_description` and `sanitized_description` separately with `sanitization_status` (`clean | redacted | withheld | pending | failed`), `risk_level`, `classification`, `removed_segments`, `model_name`, `prompt_version`, and SHA-256 `source_hash`.
+   - `normalizer.py` strips zero-width Unicode, HTML comments, chat-template tokens, and known instruction-override patterns.
+   - `classifier.py` supports a context-isolated LLM (no conversation, profile, tools, or DB creds) run only on new/changed `source_hash` records.
+   - `validator.py` deterministically verifies every retained segment is an **exact verbatim substring** in **original order**, confirms **no removed segment appears in retained text**, and prevents `classification="clean"` from overriding pre-screen flags. Any failure **fails closed** (`withheld`/`failed`).
+   - REST and MCP handlers **only** read `sanitized_description` (returning `""` when withheld/failed/pending).
+5. **Search & Hinglish Safety Net:**
+   - `search_restaurants` searches across restaurant name, cuisine, ID, **and** every menu dish name using **RapidFuzz** (`fuzz.partial_ratio >= 78`) plus exact substring matching.
+   - `app/hinglish.py` acts as a zero-cost backup normalizer if raw Hinglish lands in `query` (negation-aware spice, clause-aware Hindi/English allergens, budget/ETA, quantities, action intents) without ever overriding explicit typed parameters sent by an AI agent.
+6. **Stateless Serverless Design:**
+   - `/mcp` runs with `stateless_http=True, json_response=True` (handling exact `/mcp` without `307` redirects).
+   - Order lifecycle (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) is computed deterministically from `placed_at` elapsed time so restarts and cold starts never drop state.
+   - SSE tracking (`GET /api/orders/{id}/events`) uses a bounded event stream compatible with auto-reconnecting `EventSource`.
+
+## Data Model Summary
+
+| Table | Purpose |
+| --- | --- |
+| `users` | Auth credentials (PBKDF2), city/lat/lng, diet, allergens, budget, `cart_version`, `address_version` |
+| `auth_tokens` | SHA-256 hashed bearer tokens / HttpOnly session cookies with expiry |
+| `restaurants` | Seeded `R001`–`R120` (coordinates, rating, open hours, `is_open`, price band) |
+| `restaurant_descriptions` | Isolated `raw_description` vs `sanitized_description` + scan metadata & `source_hash` |
+| `dishes` | Seeded `D0001`–`D3000` (`veg_type`, `jain_friendly`, `spice_level`, `allergens`, price, prep time) |
+| `cart_items` | Per-user single-restaurant cart |
+| `order_confirmations` | Versioned preview snapshots with `cart_hash`, `total_paise`, `status`, TTL, `used_at` |
+| `pending_approvals` | Server-owned human approval records for URL-mode elicitation |
+| `orders` | Placed orders with immutable item snapshot, lifecycle state, and `manual_stage_offset` |
+| `group_orders` / `group_order_items` | Shared invite-code group carts (`GRP-...`) with per-friend guardrail checks |
+
+## Trade-offs
+
+- **`APPROVAL_MODE=high_value_only` (default) vs `always`:** Default keeps automated eval harnesses smoothly testing `preview_order` → `place_order(confirmation_id)` on normal orders while requiring approval above `₹2,000`; `always` locks down every transaction for interactive MCP clients.
+- **Deterministic pre-screen during seed:** Zero LLM cost and instant local startup; context-isolated LLM classification (`use_llm=True`) runs selectively only on new/changed `source_hash` descriptions.
+- **SQLite locally / Postgres in prod:** Fast zero-config local dev & tests while staying fully ready for Neon Postgres via `DATABASE_URL`.

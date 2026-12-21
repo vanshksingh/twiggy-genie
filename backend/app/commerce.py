@@ -4,10 +4,12 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from rapidfuzz import fuzz
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
+from app.hinglish import normalize_hinglish_query
 from app.guardrails import (
     CANCELLABLE_STATUSES,
     ORDER_LIFECYCLE,
@@ -165,6 +167,20 @@ def _dish_to_out(dish: Dish, user: User) -> DishOut:
     )
 
 
+_FUZZY_THRESHOLD = 78.0
+
+
+def _match_score(query: str, target: str) -> float:
+    """Fast exact-substring + RapidFuzz similarity score (0..100)."""
+    q = (query or "").strip().lower()
+    t = (target or "").strip().lower()
+    if not q or not t:
+        return 0.0
+    if q in t:
+        return 100.0
+    return float(fuzz.partial_ratio(q, t))
+
+
 def search_restaurants(
     db: Session,
     user: User,
@@ -187,6 +203,29 @@ def search_restaurants(
     if effective_city.lower() == "bangalore":
         effective_city = "Bengaluru"
 
+    # Hinglish backup safety net: only fill hints when agent passes raw Hinglish in `query`.
+    effective_query = query.strip() if query else None
+    if effective_query:
+        hq = normalize_hinglish_query(effective_query)
+        if hq["is_hinglish"]:
+            hf = hq["filters"]
+            if not veg_only and hf.get("veg_only"):
+                veg_only = True
+            if not jain_only and hf.get("jain_only"):
+                jain_only = True
+            if max_price is None and hf.get("max_price") is not None:
+                max_price = hf["max_price"]
+            if max_eta_minutes is None and hf.get("max_eta_minutes") is not None:
+                max_eta_minutes = hf["max_eta_minutes"]
+            if min_spice is None and hf.get("min_spice") is not None:
+                min_spice = hf["min_spice"]
+            if max_spice is None and hf.get("max_spice") is not None:
+                max_spice = hf["max_spice"]
+            if not exclude_allergens and hf.get("exclude_allergens"):
+                exclude_allergens = hf["exclude_allergens"]
+            if hq["normalized_query"]:
+                effective_query = hq["normalized_query"]
+
     stmt = select(Restaurant).options(selectinload(Restaurant.dishes), selectinload(Restaurant.description_record))
     if effective_city and effective_city.lower() != "all":
         stmt = stmt.where(Restaurant.city.ilike(effective_city))
@@ -196,13 +235,10 @@ def search_restaurants(
         stmt = stmt.where(Restaurant.rating >= min_rating)
     if open_only:
         stmt = stmt.where(Restaurant.is_open.is_(True))
-    if query:
-        q = query.strip()
-        stmt = stmt.where(Restaurant.name.ilike(f"%{q}%") | Restaurant.cuisine.ilike(f"%{q}%"))
 
     restaurants = db.scalars(stmt).all()
     excl = set(normalize_allergens(exclude_allergens))
-    results: list[RestaurantOut] = []
+    scored_results: list[tuple[float, RestaurantOut]] = []
 
     for rest in restaurants:
         dishes = list(rest.dishes)
@@ -222,14 +258,32 @@ def search_restaurants(
             if not dishes:
                 continue
 
+        # Dish-level + restaurant-level fuzzy match when query is provided
+        match_score = 100.0
+        if effective_query:
+            rest_score = max(
+                _match_score(effective_query, rest.name),
+                _match_score(effective_query, rest.cuisine),
+                _match_score(effective_query, rest.id),
+            )
+            dish_score = max((_match_score(effective_query, d.name) for d in dishes), default=0.0)
+            match_score = max(rest_score, dish_score)
+            if match_score < _FUZZY_THRESHOLD:
+                continue
+
         min_prep = min((d.prep_minutes for d in dishes), default=15)
         out = _build_restaurant_out(rest, user, min_prep=min_prep, dishes=dishes)
         if max_eta_minutes is not None and out.eta_minutes > max_eta_minutes:
             continue
-        results.append(out)
+        scored_results.append((match_score, out))
 
-    # Sort open restaurants first, then rating desc, then ETA asc
-    results.sort(key=lambda r: (not r.is_open, -r.rating, r.eta_minutes))
+    # Sort: open first, strong match tier, rating desc, ETA asc
+    if effective_query:
+        scored_results.sort(key=lambda pair: (not pair[1].is_open, -(pair[0] >= 90.0), -round(pair[0], 0), -pair[1].rating, pair[1].eta_minutes))
+    else:
+        scored_results.sort(key=lambda pair: (not pair[1].is_open, -pair[1].rating, pair[1].eta_minutes))
+
+    results = [out for _, out in scored_results]
     trimmed = results[: max(1, min(limit, 50))]
 
     return SearchRestaurantsOut(
@@ -245,6 +299,7 @@ def search_restaurants(
             "min_rating": min_rating,
             "max_eta_minutes": max_eta_minutes,
             "query": query,
+            "effective_query": effective_query,
             "open_only": open_only,
             "exclude_allergens": sorted(excl) if excl else None,
             "min_spice": min_spice,
@@ -280,7 +335,7 @@ def get_menu(
     excl = set(normalize_allergens(exclude_allergens))
     filtered: list[DishOut] = []
     for d in dishes:
-        if query and query.strip().lower() not in d.name.lower():
+        if query and _match_score(query, d.name) < _FUZZY_THRESHOLD:
             continue
         if veg_type and d.veg_type.lower() != veg_type.strip().lower():
             continue

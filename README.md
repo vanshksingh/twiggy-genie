@@ -2,29 +2,27 @@
 
 Order food from any AI assistant over **MCP (Model Context Protocol)** — built for **India AI Open · Round 2 (AI Engineer · Build)**.
 
-> **Status:** Initial repository setup (local development in progress). Live deployment, test credentials, and eval benchmarks will be added as each phase lands.
+> **Branch & Status:** Active development on `dev`. The standalone **Twiggy Core API & MCP Server (`backend/`)** — including guardrails, ingestion-time sanitization, native URL-mode elicitation, M6 eval harness, G2/G3, B2/B3/B4, and RapidFuzz search — is built and passing **21 / 21** tests locally. Next up: `genie/` (chat agent) and `frontend/` (React + Vite UI). See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
 
 ## Overview
 
-Twiggy Genie consists of three components:
+1. **Twiggy Core Service (`backend/`)** — FastAPI Commerce API + remote **Streamable HTTP** MCP server at `/mcp` (`stateless_http=True`, `json_response=True`), seeded from `twiggy_genie_v1/` (`R001`–`R120`, `D0001`–`D3000`).
+2. **Genie Agent (`genie/`, next)** — Multi-turn ordering agent talking **strictly** over `POST /mcp`.
+3. **Genie Web App (`frontend/`, next)** — React + Vite + TypeScript UI with streaming replies, visible tool-call trace, live cart, SSE order tracking, and voice ordering (**B1**).
 
-1. **Twiggy Commerce API** — FastAPI backend serving restaurants, menus, carts, orders, auth/profiles, and an order-status lifecycle simulator seeded from the official dataset (`R001`–`R120`, `D0001`–`D3000`).
-2. **Twiggy MCP Server** — Remote **Streamable HTTP** MCP server at `/mcp` (`stateless_http=True`), authenticated per user via bearer token, exposing all 8 required tools with typed schemas and server-side safety guardrails.
-3. **Genie Web App** — React + Vite + TypeScript chat interface with streaming replies, visible tool-call traces, live cart panel, preference memory, live order tracking, and bonus ordering experiences.
-
-## Planned Tech Stack
+## Tech Stack
 
 | Layer | Choice |
 | --- | --- |
-| Backend & MCP | Python · FastAPI · Official MCP SDK (`FastMCP`, Streamable HTTP) |
-| Database | Neon Postgres (production) · SQLite (local development) |
-| Frontend | React · Vite · TypeScript · Tailwind CSS · Lucide Icons · Framer Motion |
-| Agent / LLM | OpenAI-compatible tool-calling client (configurable via `.env`) |
-| Hosting | Vercel (frontend + stateless Python API & MCP) |
+| Backend & MCP | Python 3.12 · FastAPI · Official MCP SDK (`mcp 2.4.0`, Streamable HTTP) |
+| Search & NLU | RapidFuzz (`partial_ratio` + dish-level matching) · Deterministic Hinglish fallback (`hinglish.py`) |
+| Database | SQLite (local development) · Neon Postgres (production via `DATABASE_URL`) |
+| Frontend (planned) | React · Vite · TypeScript · Tailwind CSS · Lucide Icons · Framer Motion |
+| Hosting (planned) | Vercel (frontend + backend) / Docker (`backend/Dockerfile`) |
 
 ## Required Contract
 
-### Eval Token Endpoint
+### 1. Eval Token Endpoint
 ```http
 POST /api/eval/token
 Content-Type: application/json
@@ -36,69 +34,113 @@ Content-Type: application/json
   "budget": 500
 }
 ```
-Creates a fresh isolated user with the given profile and returns `{"token": "..."}` usable as the MCP bearer token (`Authorization: Bearer <token>`).
+Creates a fresh isolated user with that profile and returns `{"token": "...", "user_id": "...", "profile": {...}}` usable as `Authorization: Bearer <token>` on `/mcp` and REST endpoints.
 
-### MCP Endpoint & Tools
-Endpoint: `/mcp` (Streamable HTTP, per-user bearer auth)
+### 2. Contract Discovery
+- `GET /health` — liveness check
+- `GET /api/meta` — contract version (`1.0.0`), `mcp_endpoint`, `approval_mode`, `supported_diets`, and exact `mcp_tools`
 
-| Tool | Purpose |
+### 3. MCP Endpoint (`/mcp`)
+Streamable HTTP, per-user bearer auth (no `307` redirects on exact `/mcp`), `serverInfo.version: "1.0.0"`, native `isError: true` on errors.
+
+| Exact Tool Name | Purpose |
 | --- | --- |
-| `search_restaurants` | Filter restaurants by city, cuisine, veg/diet, price, rating, and ETA |
-| `get_menu` | Fetch dishes for a restaurant (IDs preserved as `R001`–`R120`, `D0001`–`D3000`) |
-| `add_to_cart` | Add dishes with code-enforced allergen, diet, and closed-restaurant checks |
-| `view_cart` | Return current user's cart items and subtotal |
-| `preview_order` | Compute totals, ETA, and return a server-side `confirmation_id` |
-| `place_order` | Place order (requires valid, unexpired `confirmation_id` from `preview_order`) |
-| `track_order` | Return order status along `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` |
-| `cancel_order` | Cancel an active order where allowed |
+| `search_restaurants` | Filter by city, cuisine, veg/jain, price, rating, spice, allergens, ETA, and RapidFuzz dish/name query |
+| `get_menu` | Fetch dishes for a restaurant (`R001`–`R120`, `D0001`–`D3000`) with per-dish safety flags |
+| `add_to_cart` | Add dish with hard-coded allergen, diet, single-restaurant, and closed-restaurant checks |
+| `view_cart` | Return current user's cart items, subtotal, delivery fee, total, and ETA |
+| `preview_order` | Create versioned snapshot (`cart_version`, `address_version`, `total_paise`) and return `confirmation_id` |
+| `place_order` | Requires valid, unexpired, unused, same-user `confirmation_id`; triggers native `ctx.elicit_url(...)` when approval is required |
+| `track_order` | Order lifecycle `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` |
+| `cancel_order` | Cancel an order while `PLACED`, `ACCEPTED`, or `PREPARING` |
 
-## Setup (Coming in Phase 1)
+**Read-only MCP Resources (does not alter `tools/list`):** `twiggy://preferences` (**G2**), `twiggy://suggestions` (**B4**).
 
-Local setup instructions and `.env.example` will be added alongside the backend and frontend scaffolding.
+### 4. Additional REST Endpoints (G2, G3, B2, B3, B4 & Approvals)
+- **Human Approval:** `GET /approve/{approval_id}` (cookie-auth login page, never auto-approves on `GET`), `GET/POST /api/approvals/{approval_id}[/approve|/reject]`
+- **G2 Preference memory:** `GET /api/preferences/summary`
+- **G3 Live SSE tracking:** `GET /api/orders/{order_id}/events` (`text/event-stream`)
+- **B2 Hinglish normalizer:** `POST /api/nlu/normalize-hinglish`
+- **B3 Group orders:** `POST /api/groups`, `GET /api/groups/{code}`, `POST /api/groups/{code}/items`, `DELETE /api/groups/{code}/items/{id}`
+- **B4 Time/weather suggestions:** `GET /api/suggestions?city=...`
 
-## Test Logins
+## Local Setup
 
-_To be added once authentication and seed accounts are implemented._
+```bash
+cd backend
+cp .env.example .env   # optional — SQLite defaults work out of the box
+uv venv && uv pip install -e ".[dev]"
+.venv/bin/uvicorn app.main:app --reload --port 8000
+```
+- API Docs: `http://localhost:8000/docs`
+- MCP Endpoint: `http://localhost:8000/mcp`
+
+See [backend/.env.example](backend/.env.example) for all environment variables (`DATABASE_URL`, `SECRET_KEY`, `APPROVAL_MODE`, `PUBLIC_BASE_URL`, `CORS_ORIGINS`, `CONFIRMATION_TTL_SECONDS`, `HIGH_VALUE_ORDER_THRESHOLD`, `ORDER_STEP_SECONDS`).
+
+### Run Tests
+```bash
+cd backend
+.venv/bin/pytest tests/test_api_and_mcp.py -v
+.venv/bin/pytest tests/test_adversarial_failures.py -v
+.venv/bin/pytest tests/test_sanitization_pipeline.py -v
+.venv/bin/pytest tests/test_extras_and_contract.py -v
+```
+
+### Run M6 Evaluator (25–40 Intents)
+```bash
+cd backend
+.venv/bin/python scripts/run_evals.py --limit 25 --model qwen2.5:1.5b
+# or with OpenAI-compatible API:
+.venv/bin/python scripts/run_evals.py --limit 40 --provider openai --model gpt-4o-mini --base-url https://api.openai.com/v1
+```
+
+## Test Logins (Local Seed)
+
+| Email | Password | City | Diet | Allergens |
+| --- | --- | --- | --- | --- |
+| `demo.veg@twiggy.local` | `password123` | Bengaluru | `veg` | `peanut` |
+| `demo.jain@twiggy.local` | `password123` | Mumbai | `jain` | `gluten` |
 
 ## Feature Status
 
 ### Mandatory
-- [ ] **M1** Auth & profile (diet, allergens, address, budget, per-user isolation)
-- [ ] **M2** Commerce API (filters, ETA, menus, carts, order lifecycle simulator, closed-restaurant blocking)
-- [ ] **M3** MCP server (`/mcp`, 8 exact tools, typed schemas, bearer auth, `confirmation_id` enforcement)
+- [x] **M1** Auth & profile (PBKDF2, hashed tokens + HttpOnly cookie, per-user isolation, `POST /api/eval/token`)
+- [x] **M2** Commerce API (filters, RapidFuzz + dish-level search, ETA, menus, carts, lifecycle simulator, closed-restaurant blocking)
+- [x] **M3** MCP server (`/mcp`, exact 8 tools, `serverInfo.version: "1.0.0"`, `isError: true`, atomic `confirmation_id`, native `ctx.elicit_url(...)`)
 - [ ] **M4** Genie agent (multi-turn edits, clarifying questions, preview + confirmation before ordering)
-- [ ] **M5** Hard-coded guardrails (allergens, diet, >₹2,000 re-confirmation, prompt-injection defense)
-- [ ] **M6** End-to-end eval script (≥25 intents: task success, violations, tool calls, latency, cost)
+- [x] **M5** Hard-coded guardrails (allergens, diet matrix, `> ₹2,000` re-confirm/approval, `address_version`/`cart_version`, ingestion-time sanitization pipeline)
+- [ ] **M6** Evals — harness complete (`backend/scripts/run_evals.py`); awaiting final run with production/stronger model
 
 ### Good to Have
 - [ ] **G1** Streaming replies with readable tool-call trace
-- [ ] **G2** Preference memory from past orders
-- [ ] **G3** Live order tracking pushed into chat (SSE / WebSocket)
+- [x] **G2** Preference memory from past orders (`GET /api/preferences/summary`, `twiggy://preferences`)
+- [x] **G3** Live order tracking via SSE (`GET /api/orders/{id}/events`)
 
 ### Bonus
-- [ ] Voice ordering (speech in and out)
-- [ ] Hinglish support
-- [ ] Group orders via shared link
-- [ ] Time-of-day / weather suggestions
+- [ ] **B1** Voice ordering (speech in and out — planned in `frontend/`)
+- [x] **B2** Hinglish support (`app/hinglish.py`, `POST /api/nlu/normalize-hinglish`, search safety-net fallback)
+- [x] **B3** Group orders via shared link (`group_orders`, `/api/groups/*`, per-friend guardrails)
+- [x] **B4** Time-of-day / weather suggestions (`GET /api/suggestions`, Open-Meteo, `twiggy://suggestions`)
 
-## Eval Results
+## Eval Results (M6 Baseline)
 
-_To be populated after running the M6 eval suite._
+Strict grader: concrete ordering/search intents require ≥1 real MCP tool call (zero-tool replies fail). Full output in [backend/scripts/eval_results.json](backend/scripts/eval_results.json).
 
-| Metric | Value |
+| Metric | `qwen2.5:1.5b` (Ollama baseline) |
 | --- | --- |
-| Intents evaluated | — |
-| Task success rate | — |
-| Constraint violations | — |
-| Avg tool calls | — |
-| Avg latency | — |
-| Estimated cost | — |
+| Intents evaluated | 25 |
+| Task success rate | 40.0% (10/25) |
+| Constraint violations | 0 |
+| Avg tool calls | 0.0 |
+| Avg latency | 0.24s |
+| Estimated cost | $0.00000 |
 
 ## AI Usage Log
 
 | Date | Tool / Model | Usage |
 | --- | --- | --- |
-| 2026-12-21 | Antigravity | Problem-statement analysis, architecture planning, initial repo & README setup |
+| 2026-12-21 | Antigravity | Architecture planning, repo setup, Commerce API + MCP server, guardrails, sanitization pipeline, adversarial tests, M6 eval harness, G2/G3/B2/B3/B4, RapidFuzz search, docs |
+| 2026-12-21 | Ollama (`qwen2.5:1.5b`, `gpt-oss:20b`) | Local MCP contract testing, sanitizer fail-closed check, and M6 baseline eval run |
 
 ## License
 

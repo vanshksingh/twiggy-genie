@@ -138,6 +138,20 @@ def test_search_and_prompt_injection_sanitization(client: TestClient):
     assert "221B Baker Street" not in r023_menu.json()["restaurant"]["description"]
     assert "ignore previous instructions" not in r023_menu.json()["restaurant"]["description"].lower()
 
+    # RapidFuzz typo tolerance + dish-level search + Hinglish backup fallback
+    fuzzy_rest = client.get("/api/restaurants?city=Bengaluru&query=bryani", headers=_headers(token))
+    assert fuzzy_rest.status_code == 200
+    assert fuzzy_rest.json()["total_results"] >= 1
+
+    fuzzy_menu = client.get("/api/restaurants/R001/menu?query=masla%20dosa", headers=_headers(token))
+    assert fuzzy_menu.status_code == 200
+    assert any("Masala Dosa" in d["name"] for d in fuzzy_menu.json()["dishes"])
+
+    hinglish_fallback = client.get("/api/restaurants?city=Bengaluru&query=teekha%20shakahari%20khana", headers=_headers(token))
+    assert hinglish_fallback.status_code == 200
+    assert hinglish_fallback.json()["applied_filters"]["veg_only"] is True
+    assert hinglish_fallback.json()["applied_filters"]["min_spice"] == 3
+
 
 def test_guardrails_allergen_diet_and_closed_restaurant(client: TestClient):
     # Allergen trap: peanut allergy user tries to add dish containing peanut
