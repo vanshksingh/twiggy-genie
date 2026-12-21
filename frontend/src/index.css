@@ -396,6 +396,22 @@ input[type="number"] {
   animation: blinkCaret 0.9s step-end infinite;
 }
 
+@keyframes statusPushIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-status-push {
+  animation: statusPushIn 280ms var(--tw-ease-spring) both;
+  will-change: transform, opacity;
+}
+
 @keyframes carouselPop {
   0% {
     opacity: 0;

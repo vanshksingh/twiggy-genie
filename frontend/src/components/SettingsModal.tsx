@@ -8,6 +8,7 @@ import {
   Plug,
   ShieldCheck,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../api';
@@ -19,15 +20,30 @@ import { AllergenChip, AnimatedModal, DietSegment, SkinnedSelect } from './Skinn
 interface SettingsModalProps {
   token: string;
   user: UserProfile;
+  chatCount: number;
+  orderCount: number;
   onUpdated: (u: UserProfile) => void;
   onOpenMcp: () => void;
+  onClearChats: () => void;
+  onClearOrders: () => void;
   onLogout: () => void;
   onClose: () => void;
 }
 
 const BUDGET_PRESETS = [250, 400, 600, 1000];
 
-export function SettingsModal({ token, user, onUpdated, onOpenMcp, onLogout, onClose }: SettingsModalProps) {
+export function SettingsModal({
+  token,
+  user,
+  chatCount,
+  orderCount,
+  onUpdated,
+  onOpenMcp,
+  onClearChats,
+  onClearOrders,
+  onLogout,
+  onClose,
+}: SettingsModalProps) {
   const [city, setCity] = useState(user.city);
   const [address, setAddress] = useState(user.address);
   const [diet, setDiet] = useState<DietType>(user.diet);
@@ -37,6 +53,7 @@ export function SettingsModal({ token, user, onUpdated, onOpenMcp, onLogout, onC
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [errMsg, setErrMsg] = useState('');
+  const [confirmClear, setConfirmClear] = useState<'chats' | 'orders' | null>(null);
 
   const toggle = (a: string) => {
     setStatus('idle');
@@ -264,6 +281,55 @@ export function SettingsModal({ token, user, onUpdated, onOpenMcp, onLogout, onC
                 'Save Preferences'
               )}
             </button>
+
+            {/* Clear History (Full Delete) */}
+            <div className="rounded-2xl border border-red-200/70 bg-red-50/40 p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-red-700">
+                <Trash2 className="h-3 w-3" /> Delete History
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={chatCount === 0}
+                  onClick={() => {
+                    if (confirmClear === 'chats') {
+                      onClearChats();
+                      setConfirmClear(null);
+                    } else {
+                      setConfirmClear('chats');
+                    }
+                  }}
+                  className={`tw-press rounded-xl border px-2.5 py-2 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
+                    confirmClear === 'chats'
+                      ? 'bg-red-600 border-red-600 text-white'
+                      : 'bg-white border-red-200 text-red-700 hover:bg-red-50'
+                  }`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {confirmClear === 'chats' ? 'Confirm Delete' : `Clear Chats (${chatCount})`}
+                </button>
+                <button
+                  type="button"
+                  disabled={orderCount === 0}
+                  onClick={() => {
+                    if (confirmClear === 'orders') {
+                      onClearOrders();
+                      setConfirmClear(null);
+                    } else {
+                      setConfirmClear('orders');
+                    }
+                  }}
+                  className={`tw-press rounded-xl border px-2.5 py-2 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 ${
+                    confirmClear === 'orders'
+                      ? 'bg-red-600 border-red-600 text-white'
+                      : 'bg-white border-red-200 text-red-700 hover:bg-red-50'
+                  }`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {confirmClear === 'orders' ? 'Confirm Delete' : `Clear Orders (${orderCount})`}
+                </button>
+              </div>
+            </div>
 
             <div className="pt-3 border-t border-stone-200/80 flex items-center justify-between gap-2">
               <button

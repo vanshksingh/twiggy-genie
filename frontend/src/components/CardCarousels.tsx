@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, Flame, Plus, ShieldAlert, ShieldCheck, Star, Store } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Flame, MapPin, Plus, ShieldAlert, ShieldCheck, Star, Store } from 'lucide-react';
 import { CardBundle, DishCard, OrderPreview, RestaurantCard } from '../types';
 import { SkinnedToggle } from './SkinnedControls';
 
@@ -217,56 +217,123 @@ export function CardCarousels({
         </FadedCarousel>
       )}
 
-      {/* Single-Step Inline Preview Confirmation Card */}
-      {cards.preview && (
-        <div className="max-w-md rounded-2xl border-[1.5px] border-emerald-300 bg-gradient-to-br from-emerald-50/90 to-white p-4 shadow-md shadow-emerald-200/40 space-y-2.5 animate-bubble-pop">
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-800">
-              <ShieldCheck className="h-4 w-4" /> Ready to Order
-            </span>
-            <span className="text-sm font-black text-stone-900">₹{cards.preview.total}</span>
-          </div>
-          <div className="text-[11px] text-stone-700 space-y-0.5">
-            <div>
-              <strong>{cards.preview.restaurant_name}</strong> · ETA ~{cards.preview.eta_minutes}m
+      {/* Single-Step Inline Preview Confirmation Card (full span, cafe-grouped itemized receipt) */}
+      {cards.preview && (() => {
+        const p = cards.preview;
+        const byRestaurant = p.items.reduce<Record<string, typeof p.items>>((acc, item) => {
+          const key = item.restaurant_name || p.restaurant_name;
+          if (!acc[key]) acc[key] = [];
+          acc[key].push(item);
+          return acc;
+        }, {});
+        const restaurantEntries = Object.entries(byRestaurant);
+
+        return (
+          <div className="w-full rounded-2xl border-[1.5px] border-emerald-300/90 bg-white shadow-md shadow-emerald-200/35 overflow-hidden animate-carousel-pop">
+            {/* Compact header strip with ETA + delivery address on top */}
+            <div className="bg-gradient-to-r from-emerald-50 via-teal-50/60 to-white px-3.5 py-2.5 border-b border-emerald-100 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="h-6 w-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                </div>
+                <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+                  <span className="text-xs font-black text-emerald-900">Ready to Order</span>
+                  <span className="inline-flex items-center gap-0.5 font-semibold text-stone-600 shrink-0">
+                    <Clock className="h-3 w-3 text-orange-500" /> ~{p.eta_minutes}m
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-stone-500 truncate max-w-[200px] sm:max-w-[280px]">
+                    <MapPin className="h-3 w-3 text-orange-500 shrink-0" />
+                    <span className="truncate">{p.delivery_address}</span>
+                  </span>
+                  {restaurantEntries.length > 1 && (
+                    <span className="text-[10px] font-bold px-1.5 rounded-full bg-amber-100 text-amber-800 shrink-0">
+                      {restaurantEntries.length} locations
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="text-sm font-black text-stone-900 shrink-0">₹{p.total}</div>
             </div>
-            <div>
-              {cards.preview.items.map((i) => `${i.quantity}x ${i.dish_name}`).join(', ')}
+
+            <div className="p-3 space-y-2">
+              {/* Compact items grouped by restaurant / cafe */}
+              <div className="space-y-2">
+                {restaurantEntries.map(([rName, items]) => {
+                  const rSub = items.reduce((sum, it) => sum + it.line_total, 0);
+                  return (
+                    <div key={rName} className="rounded-xl border border-stone-200 bg-stone-50/50 overflow-hidden">
+                      <div className="px-3 py-1.5 bg-stone-100/70 border-b border-stone-200/70 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-stone-900 truncate">
+                          <Store className="h-3 w-3 text-orange-500 shrink-0" /> {rName}
+                        </span>
+                        {restaurantEntries.length > 1 && (
+                          <span className="text-[10px] font-bold text-stone-600 shrink-0">₹{rSub}</span>
+                        )}
+                      </div>
+                      <div className="divide-y divide-stone-100 bg-white">
+                        {items.map((item) => (
+                          <div
+                            key={`${item.dish_id}_${item.restaurant_id}`}
+                            className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <VegDot vegType={item.veg_type} jain={item.jain_friendly} />
+                              <span className="font-bold text-stone-900 truncate">{item.dish_name}</span>
+                              <span className="text-[11px] text-stone-500 shrink-0">
+                                {item.quantity} × ₹{item.unit_price}
+                              </span>
+                            </div>
+                            <span className="font-extrabold text-stone-900 shrink-0">₹{item.line_total}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Single-line price summary + CTA */}
+              {p.requires_high_value_confirm && (
+                <SkinnedToggle
+                  checked={hvChecked}
+                  onChange={setHvChecked}
+                  tone="amber"
+                  icon={<ShieldAlert className="h-4 w-4 text-amber-600" />}
+                  label={`Confirm high-value order (₹${p.total})`}
+                  sublabel="Total exceeds ₹2,000. Flip to explicitly re-confirm."
+                />
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="text-[11px] text-stone-500 px-0.5">
+                  Subtotal <span className="font-bold text-stone-700">₹{p.subtotal}</span> · Delivery{' '}
+                  <span className="font-bold text-stone-700">₹{p.delivery_fee}</span>
+                </div>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  {p.approval_url && (
+                    <a
+                      href={p.approval_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="tw-press rounded-xl border border-stone-200 bg-white hover:border-orange-300 px-3 py-2 text-[11px] font-bold text-stone-700"
+                    >
+                      Approve page
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    disabled={p.requires_high_value_confirm && !hvChecked}
+                    onClick={() => onConfirmPreview(p, hvChecked)}
+                    className="tw-press flex-1 sm:flex-initial rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105 disabled:opacity-50 px-5 py-2 text-xs font-extrabold text-white shadow-sm shadow-emerald-200/60 cursor-pointer"
+                  >
+                    Confirm & Order (₹{p.total})
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="text-stone-500 truncate">Deliver to: {cards.preview.delivery_address}</div>
           </div>
-          {cards.preview.requires_high_value_confirm && (
-            <SkinnedToggle
-              checked={hvChecked}
-              onChange={setHvChecked}
-              tone="amber"
-              icon={<ShieldAlert className="h-4 w-4 text-amber-600" />}
-              label={`Confirm high-value order (₹${cards.preview.total})`}
-              sublabel="Total exceeds ₹2,000. Flip to explicitly re-confirm."
-            />
-          )}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={cards.preview.requires_high_value_confirm && !hvChecked}
-              onClick={() => onConfirmPreview(cards.preview!, hvChecked)}
-              className="tw-press flex-1 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105 disabled:opacity-50 py-2.5 text-xs font-extrabold text-white shadow-md shadow-emerald-200/60 cursor-pointer"
-            >
-              Confirm & Order (₹{cards.preview.total})
-            </button>
-            {cards.preview.approval_url && (
-              <a
-                href={cards.preview.approval_url}
-                target="_blank"
-                rel="noreferrer"
-                className="tw-press rounded-xl border border-stone-200 bg-white hover:border-orange-300 px-3 py-2.5 text-[11px] font-bold text-stone-700"
-              >
-                Approve page
-              </a>
-            )}
-          </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   Settings,
   ShoppingBag,
   Sparkles,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -76,6 +77,14 @@ export default function App() {
     return [makeThread()];
   });
   const [activeThreadId, setActiveThreadId] = useState<string>(() => threads[0].id);
+  const [hiddenOrderIds, setHiddenOrderIds] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('twiggy_hidden_orders') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
 
   const [sidebarOpen, setSidebarOpen] = useState(false); // mobile slide-over
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false); // desktop icon rail
@@ -93,6 +102,7 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [cartError, setCartError] = useState('');
   const [liveMsgIds, setLiveMsgIds] = useState<Record<string, boolean>>({});
+  const [typedDoneIds, setTypedDoneIds] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement>(null);
   const activeOrderRef = useRef<string | null>(null);
 
@@ -103,6 +113,45 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('twiggy_threads', JSON.stringify(threads.slice(0, 20)));
   }, [threads]);
+
+  useEffect(() => {
+    localStorage.setItem('twiggy_hidden_orders', JSON.stringify(hiddenOrderIds));
+  }, [hiddenOrderIds]);
+
+  const visibleOrders = orders.filter((o) => !hiddenOrderIds.includes(o.order_id));
+
+  const deleteThread = (id: string) => {
+    setThreads((prev) => {
+      const remaining = prev.filter((t) => t.id !== id);
+      if (remaining.length === 0) {
+        const fresh = makeThread();
+        setActiveThreadId(fresh.id);
+        return [fresh];
+      }
+      if (activeThreadId === id) {
+        setActiveThreadId(remaining[0].id);
+      }
+      return remaining;
+    });
+  };
+
+  const hideOrder = (orderId: string) => {
+    setHiddenOrderIds((prev) => (prev.includes(orderId) ? prev : [...prev, orderId]));
+    if (selectedOrder?.order_id === orderId) setSelectedOrder(null);
+  };
+
+  const clearAllChats = () => {
+    const fresh = makeThread();
+    setThreads([fresh]);
+    setActiveThreadId(fresh.id);
+    setLiveMsgIds({});
+    setTypedDoneIds({});
+  };
+
+  const clearOrderHistory = () => {
+    setHiddenOrderIds((prev) => Array.from(new Set([...prev, ...orders.map((o) => o.order_id)])));
+    setSelectedOrder(null);
+  };
 
   const refreshAll = async (tok: string) => {
     try {
@@ -522,39 +571,64 @@ export default function App() {
             <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1.5">
               {sidebarTab === 'chats' ? (
                 threads.map((t) => (
-                  <button
+                  <div
                     key={t.id}
-                    onClick={() => { setActiveThreadId(t.id); setSidebarOpen(false); }}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium truncate transition ${t.id === activeThread.id
+                    className={`group flex items-center gap-1 rounded-xl px-3 py-2 transition ${t.id === activeThread.id
                       ? 'bg-orange-50 text-orange-800 border border-orange-200 font-semibold'
-                      : 'text-stone-700 hover:bg-stone-100'
+                      : 'text-stone-700 hover:bg-stone-100 border border-transparent'
                       }`}
                   >
-                    {t.title}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => { setActiveThreadId(t.id); setSidebarOpen(false); }}
+                      className="flex-1 min-w-0 text-left text-xs truncate cursor-pointer"
+                    >
+                      {t.title}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteThread(t.id);
+                      }}
+                      className="p-1 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 transition shrink-0 cursor-pointer"
+                      aria-label={`Delete chat ${t.title}`}
+                      title="Delete chat"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 ))
-              ) : orders.length === 0 ? (
+              ) : visibleOrders.length === 0 ? (
                 <p className="text-xs text-stone-400 text-center py-8">No past orders yet.</p>
               ) : (
-                orders.map((o) => (
+                visibleOrders.map((o) => (
                   <div
                     key={o.order_id}
                     onClick={() => setSelectedOrder(o)}
                     role="button"
                     tabIndex={0}
+                    title="Tap for order details"
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedOrder(o); }}
-                    className="tw-press rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-300 hover:bg-orange-50/40 p-2.5 space-y-1 cursor-pointer"
+                    className="group tw-press rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-300 hover:bg-orange-50/40 p-2.5 space-y-1 cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-xs font-bold text-stone-900 truncate">{o.restaurant_name}</span>
-                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${o.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : o.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-700' : 'bg-orange-100 text-orange-700'
-                        }`}>
-                        {o.status.replace(/_/g, ' ')}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          hideOrder(o.order_id);
+                        }}
+                        className="p-0.5 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 transition shrink-0 cursor-pointer"
+                        aria-label={`Delete order ${o.order_id}`}
+                        title="Remove from history"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                     <div className="text-[11px] text-stone-500 line-clamp-1">₹{o.total} · {o.items.map((i) => `${i.quantity}x ${i.dish_name}`).join(', ')}</div>
-                    <div className="flex items-center justify-between pt-0.5">
-                      <span className="text-[10px] font-semibold text-stone-400">Tap for details</span>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -566,6 +640,10 @@ export default function App() {
                       >
                         Order again
                       </button>
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${o.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : o.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-700' : 'bg-orange-100 text-orange-700'
+                        }`}>
+                        {o.status.replace(/_/g, ' ')}
+                      </span>
                     </div>
                   </div>
                 ))
@@ -721,7 +799,7 @@ export default function App() {
                 ) : (
                   <div key={m.id} className="flex items-start gap-3 animate-step-in">
                     {/* Genie lamp icon moved OUTSIDE as a larger clean assistant avatar */}
-                    <div className="mt-0.5 h-10 w-10 rounded-2xl bg-white border border-orange-200/80 shadow-xs flex items-center justify-center shrink-0">
+                    <div className="h-10 w-10 rounded-2xl bg-white border border-orange-200/80 shadow-xs flex items-center justify-center shrink-0">
                       <img
                         src="/assets/genie-lamp.png"
                         alt="Genie"
@@ -734,7 +812,11 @@ export default function App() {
 
                       {m.content && (
                         <div className="max-w-[95%] sm:max-w-[92%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs bg-white text-stone-900 border border-stone-200 rounded-tl-sm animate-bubble-pop">
-                          <TypewriterRichText content={m.content} animate={Boolean(liveMsgIds[m.id] || m.streaming)} />
+                          <TypewriterRichText
+                            content={m.content}
+                            animate={Boolean(liveMsgIds[m.id] || m.streaming)}
+                            onComplete={() => setTypedDoneIds((prev) => ({ ...prev, [m.id]: true }))}
+                          />
                         </div>
                       )}
 
@@ -753,7 +835,7 @@ export default function App() {
                         />
                       )}
 
-                      {m.cards && (
+                      {m.cards && (!liveMsgIds[m.id] || (!m.streaming && (!m.content || typedDoneIds[m.id]))) && (
                         <CardCarousels
                           cards={m.cards}
                           onExploreRestaurant={handleExploreRestaurant}
@@ -866,8 +948,12 @@ export default function App() {
         <SettingsModal
           token={token}
           user={user}
+          chatCount={threads.length}
+          orderCount={visibleOrders.length}
           onUpdated={setUser}
           onOpenMcp={() => setShowMcpModal(true)}
+          onClearChats={clearAllChats}
+          onClearOrders={clearOrderHistory}
           onLogout={handleLogout}
           onClose={() => setShowSettings(false)}
         />

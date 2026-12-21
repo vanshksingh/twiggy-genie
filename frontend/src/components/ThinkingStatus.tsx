@@ -59,6 +59,7 @@ function poolFor(tool?: string, fallbackLabel?: string): string[] {
   return FALLBACK_PHRASES;
 }
 
+/** Smooth fade + push-up rotating status line (no typewriter width jitter). */
 export function ThinkingStatus({
   liveTool,
   liveLabel,
@@ -68,69 +69,38 @@ export function ThinkingStatus({
   liveLabel?: string;
   hideIcon?: boolean;
 }) {
-  // What is currently being typed/deleted on screen (never swapped mid-animation)
-  const [shownPoolKey, setShownPoolKey] = useState<string>(liveTool || liveLabel || '__idle__');
-  const [shownText, setShownText] = useState<string>(() => poolFor(liveTool, liveLabel)[0]);
-  const [charCount, setCharCount] = useState(0);
-  const [phase, setPhase] = useState<'typing' | 'holding' | 'deleting'>('typing');
+  const poolKey = liveTool || liveLabel || '__idle__';
+  const [shown, setShown] = useState<{ key: string; text: string; seq: number }>(() => ({
+    key: poolKey,
+    text: poolFor(liveTool, liveLabel)[0],
+    seq: 0,
+  }));
 
-  // Keep latest requested tool & rotating index in refs so we never clip mid-animation
   const targetRef = useRef<{ key: string; tool?: string; label?: string }>({
-    key: liveTool || liveLabel || '__idle__',
+    key: poolKey,
     tool: liveTool,
     label: liveLabel,
   });
-  const poolIndexRef = useRef<Record<string, number>>({});
+  const poolIndexRef = useRef<Record<string, number>>({ [poolKey]: 0 });
 
   useEffect(() => {
-    targetRef.current = {
-      key: liveTool || liveLabel || '__idle__',
-      tool: liveTool,
-      label: liveLabel,
-    };
-  }, [liveTool, liveLabel]);
+    targetRef.current = { key: poolKey, tool: liveTool, label: liveLabel };
+  }, [poolKey, liveTool, liveLabel]);
 
   useEffect(() => {
-    const isTargetChanged = targetRef.current.key !== shownPoolKey;
-
-    if (phase === 'typing') {
-      if (charCount < shownText.length) {
-        const timer = setTimeout(() => setCharCount((c) => c + 1), 34);
-        return () => clearTimeout(timer);
-      }
-      // Finished typing current phrase -> hold briefly (shorter if next tool is already waiting)
-      const timer = setTimeout(() => setPhase('holding'), 0);
-      return () => clearTimeout(timer);
-    }
-
-    if (phase === 'holding') {
-      const holdMs = isTargetChanged ? 480 : 1250;
-      const timer = setTimeout(() => setPhase('deleting'), holdMs);
-      return () => clearTimeout(timer);
-    }
-
-    // deleting phase: cleanly erase down to 0 before switching text
-    if (charCount > 0) {
-      const timer = setTimeout(() => setCharCount((c) => c - 1), 22);
-      return () => clearTimeout(timer);
-    }
-
-    // Reached 0 characters -> safely switch to next queued tool or next variation in pool
-    const next = targetRef.current;
-    const pool = poolFor(next.tool, next.label);
-    const prevIdx = poolIndexRef.current[next.key] ?? -1;
-    const nextIdx = (prevIdx + 1) % pool.length;
-    poolIndexRef.current[next.key] = nextIdx;
-
-    setShownPoolKey(next.key);
-    setShownText(pool[nextIdx]);
-    setPhase('typing');
-  }, [phase, charCount, shownText, shownPoolKey]);
-
-  const visible = shownText.slice(0, charCount);
+    const interval = setInterval(() => {
+      const next = targetRef.current;
+      const pool = poolFor(next.tool, next.label);
+      const prevIdx = poolIndexRef.current[next.key] ?? -1;
+      const nextIdx = (prevIdx + 1) % pool.length;
+      poolIndexRef.current[next.key] = nextIdx;
+      setShown((cur) => ({ key: next.key, text: pool[nextIdx], seq: cur.seq + 1 }));
+    }, 1850);
+    return () => clearInterval(interval);
+  }, []);
 
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-2 min-w-0">
       {!hideIcon && (
         <img
           src="/assets/genie-lamp.png"
@@ -138,8 +108,13 @@ export function ThinkingStatus({
           className="h-5 w-5 object-contain shrink-0 animate-lamp-sway"
         />
       )}
-      <span className="text-[13.5px] font-semibold text-stone-600 typing-caret min-h-[1.35rem] inline-flex items-center">
-        {visible}
+      <span className="inline-flex items-center overflow-hidden min-h-[1.35rem]">
+        <span
+          key={shown.seq}
+          className="text-[13.5px] font-semibold text-stone-600 whitespace-nowrap animate-status-push"
+        >
+          {shown.text}
+        </span>
       </span>
     </span>
   );

@@ -62,7 +62,7 @@ Streamable HTTP, per-user bearer auth (no `307` redirects on exact `/mcp`), `ser
 - **G2 Preference memory:** `GET /api/preferences/summary`
 - **G3 Live SSE tracking:** `GET /api/orders/{order_id}/events` (`text/event-stream`)
 - **B2 Hinglish normalizer:** `POST /api/nlu/normalize-hinglish`
-- **B3 Group orders & No Money Mode:** `POST /api/groups`, `POST /api/groups/{code}/join`, `GET /api/groups/{code}` (authenticated, role-filtered), `PATCH /api/groups/{code}` (host live toggle for `hide_prices`), `GET /api/groups/{code}/events` (SSE), `POST/PATCH/DELETE /api/groups/{code}/items[/{id}]`, `DELETE /api/groups/{code}/members/{user_id}`, `POST /api/groups/{code}/lock|unlock|revoke|checkout`
+- **B3 Group orders & Host Mode:** `POST /api/groups`, `POST /api/groups/{code}/join`, `GET /api/groups/{code}` (authenticated, role-filtered), `PATCH /api/groups/{code}` (host live toggle for `hide_prices`), `GET /api/groups/{code}/events` (SSE), `POST/PATCH/DELETE /api/groups/{code}/items[/{id}]`, `DELETE /api/groups/{code}/members/{user_id}`, `POST /api/groups/{code}/lock|unlock|revoke|checkout`
 - **B4 Time/weather suggestions:** `GET /api/suggestions?city=...`
 
 ## Local Setup
@@ -93,6 +93,25 @@ npm run dev -- --host 127.0.0.1 --port 5173
 - Genie Agent Health: `http://127.0.0.1:8001/health`
 
 See [backend/.env.example](backend/.env.example), [genie/.env.example](genie/.env.example), and [frontend/.env.example](frontend/.env.example) for all environment variables.
+
+### Start All Servers (Already Installed)
+```bash
+# Terminal 1: Core API & MCP Server (port 8000)
+cd backend && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# Terminal 2: Genie Agent (port 8001)
+cd genie && LLM_PROVIDER=ollama LLM_MODEL=gemma4:e4b TWIGGY_BACKEND_URL=http://127.0.0.1:8000 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001
+
+# Terminal 3: React + Vite Frontend (port 5173)
+cd frontend && npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+### Quick Health Check
+```bash
+curl -s http://127.0.0.1:8000/health && echo ""
+curl -s http://127.0.0.1:8001/health && echo ""
+curl -s -o /dev/null -w "frontend: %{http_code}\n" http://127.0.0.1:5173/
+```
 
 ### Run Tests
 ```bash

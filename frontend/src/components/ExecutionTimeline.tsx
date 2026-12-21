@@ -126,36 +126,38 @@ export function ExecutionTimeline({ activity, toolCalls, streaming }: ExecutionT
   if (!hasRunning && !hasTools && !activity) return null;
 
   return (
-    <div className="w-full mb-1.5">
-      {/* Compact ChatGPT-style clickable status line */}
-      <button
-        type="button"
-        onClick={() => hasTools && setTraceOpen((o) => !o)}
-        className={`group inline-flex items-center gap-1.5 rounded-lg py-1 px-1 -ml-1 text-[13px] transition-colors ${
-          hasTools ? 'cursor-pointer hover:bg-stone-100/90' : 'cursor-default'
-        }`}
-      >
-        {hasRunning ? (
-          <ThinkingStatus
-            liveTool={runningTool?.tool}
-            liveLabel={runningTool?.label ? `${runningTool.label}...` : activity?.title}
-            hideIcon
-          />
-        ) : (
-          <span className="font-semibold text-stone-500 group-hover:text-stone-800 transition-colors">
-            {hasTools
-              ? `Done in ${toolCalls.length} step${toolCalls.length === 1 ? '' : 's'}${totalMs > 0 ? ` · ${(totalMs / 1000).toFixed(1)}s` : ''}`
-              : 'Answered directly'}
-          </span>
-        )}
-        {hasTools && (
-          <ChevronRight
-            className={`h-3.5 w-3.5 text-stone-400 group-hover:text-stone-700 transition-transform duration-200 ${
-              traceOpen ? 'rotate-90' : ''
-            }`}
-          />
-        )}
-      </button>
+    <div className="w-full mb-1">
+      {/* Compact ChatGPT-style clickable status line, centered with the 40px lamp avatar */}
+      <div className="min-h-10 flex items-center">
+        <button
+          type="button"
+          onClick={() => hasTools && setTraceOpen((o) => !o)}
+          className={`group inline-flex items-center gap-1.5 rounded-lg py-1.5 px-2 -ml-2 text-[13.5px] leading-none transition-colors ${
+            hasTools ? 'cursor-pointer hover:bg-stone-100/90' : 'cursor-default'
+          }`}
+        >
+          {hasRunning ? (
+            <ThinkingStatus
+              liveTool={runningTool?.tool}
+              liveLabel={runningTool?.label ? `${runningTool.label}...` : activity?.title}
+              hideIcon
+            />
+          ) : (
+            <span className="font-semibold text-stone-500 group-hover:text-stone-800 transition-colors animate-status-push">
+              {hasTools
+                ? `Done in ${toolCalls.length} step${toolCalls.length === 1 ? '' : 's'}${totalMs > 0 ? ` · ${(totalMs / 1000).toFixed(1)}s` : ''}`
+                : 'Answered directly'}
+            </span>
+          )}
+          {hasTools && (
+            <ChevronRight
+              className={`h-4 w-4 text-stone-400 group-hover:text-stone-700 shrink-0 transition-transform duration-200 ${
+                traceOpen ? 'rotate-90' : ''
+              }`}
+            />
+          )}
+        </button>
+      </div>
 
       {/* Collapsible vertical tool trace (smooth grid-row accordion) */}
       <div className="tw-accordion" data-open={traceOpen && hasTools}>

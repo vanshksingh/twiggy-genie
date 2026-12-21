@@ -105,13 +105,18 @@ export function RichText({ content }: { content: string }) {
 export function TypewriterRichText({
   content,
   animate,
+  onComplete,
 }: {
   content: string;
   animate: boolean;
+  onComplete?: () => void;
 }) {
   const [shownLen, setShownLen] = useState<number>(() => (animate ? 0 : content.length));
   const contentRef = useRef(content);
+  const completedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
   contentRef.current = content;
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     if (!animate) {
@@ -140,6 +145,13 @@ export function TypewriterRichText({
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [animate, content.length]);
+
+  useEffect(() => {
+    if (animate && content.length > 0 && shownLen >= content.length && !completedRef.current) {
+      completedRef.current = true;
+      onCompleteRef.current?.();
+    }
+  }, [animate, content.length, shownLen]);
 
   const isTyping = animate && shownLen < content.length;
   const visible = content.slice(0, shownLen);
