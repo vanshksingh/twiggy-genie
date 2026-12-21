@@ -688,8 +688,8 @@ export default function App() {
                   <div
                     key={t.id}
                     className={`group flex items-center gap-1 rounded-xl px-3 py-2 transition ${t.id === activeThread.id
-                      ? 'bg-orange-50 text-orange-800 border border-orange-200 font-semibold'
-                      : 'text-stone-700 hover:bg-stone-100 border border-transparent'
+                      ? 'bg-orange-50 text-orange-800 border border-orange-200 font-semibold shadow-xs'
+                      : 'bg-white/70 text-stone-700 hover:bg-white hover:border-stone-300 border border-stone-200/80'
                       }`}
                   >
                     <button

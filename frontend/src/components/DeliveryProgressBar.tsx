@@ -63,12 +63,12 @@ export function DeliveryProgressBar({ status, compact = false, showLabels = fals
   const clampedIconPct = Math.min(Math.max(pct, 8), 94);
 
   return (
-    <div className={compact ? 'w-full pt-1' : 'w-full pt-5'}>
+    <div className={compact ? 'w-full pt-1' : 'w-full pt-8'}>
       <div className="relative">
         {/* Running Genie gliding along the bar */}
         {!compact && (
           <div
-            className="absolute -top-6 z-10 -translate-x-1/2 transition-[left] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="absolute -top-[27px] z-10 -translate-x-1/2 transition-[left] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
             style={{ left: `${clampedIconPct}%` }}
           >
             <RunningGenieIcon active={!isDelivered} />
