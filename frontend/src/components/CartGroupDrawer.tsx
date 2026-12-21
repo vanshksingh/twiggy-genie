@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
+  CreditCard,
   EyeOff,
   Lock,
   Minus,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch, subscribeSSE } from '../api';
+import { getSavedPaymentMethod, PAYMENT_METHODS, PaymentMethodId, setSavedPaymentMethod } from '../payment';
 import { Cart, GroupView, OrderPreview, UserProfile } from '../types';
 import { AnimatedDrawer, SkinnedToggle } from './SkinnedControls';
 
@@ -50,11 +52,12 @@ export function CartGroupDrawer({
 }: CartGroupDrawerProps) {
   const [tab, setTab] = useState<'cart' | 'group'>(initialTab);
   const [hvChecked, setHvChecked] = useState(false);
+  const [payMethod, setPayMethod] = useState<PaymentMethodId>(() => getSavedPaymentMethod());
 
   // Group Order state
   const [group, setGroup] = useState<GroupView | null>(null);
   const [title, setTitle] = useState('Team Lunch');
-  const [hidePrices, setHidePrices] = useState(true);
+  const [hidePrices, setHidePrices] = useState(false);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [dishId, setDishId] = useState('D0001');
   const [groupError, setGroupError] = useState('');
@@ -222,6 +225,34 @@ export function CartGroupDrawer({
                         Open human approval page
                       </a>
                     )}
+                    <div className="rounded-xl border border-stone-200 bg-white p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-stone-500">
+                        <span className="inline-flex items-center gap-1"><CreditCard className="h-3 w-3 text-orange-500" /> Payment</span>
+                        <span className="text-amber-700">Demo</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {PAYMENT_METHODS.map((pm) => {
+                          const active = payMethod === pm.id;
+                          return (
+                            <button
+                              key={pm.id}
+                              type="button"
+                              onClick={() => {
+                                setPayMethod(pm.id);
+                                setSavedPaymentMethod(pm.id);
+                              }}
+                              className={`tw-press rounded-lg border px-1.5 py-1.5 text-[10px] font-bold cursor-pointer truncate ${
+                                active
+                                  ? 'border-orange-400 bg-orange-50 text-orange-800'
+                                  : 'border-stone-200 bg-stone-50 text-stone-600'
+                              }`}
+                            >
+                              {pm.label.replace(' (Demo)', '')}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                     <button
                       onClick={() => onPlaceOrder(hvChecked)}
                       disabled={preview.requires_high_value_confirm && !hvChecked}
@@ -249,8 +280,8 @@ export function CartGroupDrawer({
                   onChange={setHidePrices}
                   tone="amber"
                   icon={<EyeOff className="h-4 w-4 text-amber-600" />}
-                  label="No Money Mode"
-                  sublabel="Hides all prices from participants at the API level."
+                  label="Host Mode"
+                  sublabel="Off by default. When on, only host sees prices (hidden from guests at the API level)."
                 />
                 <button
                   onClick={() =>
@@ -300,7 +331,7 @@ export function CartGroupDrawer({
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-bold">{group.status}</span>
                       {(group.hide_prices || group.view_mode === 'participant_no_money') && (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 inline-flex items-center gap-1 font-bold">
-                          <EyeOff className="h-2.5 w-2.5" /> No Money Mode
+                          <EyeOff className="h-2.5 w-2.5" /> Host Mode
                         </span>
                       )}
                     </div>
@@ -363,7 +394,7 @@ export function CartGroupDrawer({
                     }
                     tone="amber"
                     icon={<EyeOff className="h-4 w-4 text-amber-600" />}
-                    label="Hide prices for guests (No Money Mode)"
+                    label="Host Mode (hide prices from guests)"
                     sublabel="Strips all price and total fields from participant views."
                   />
                 )}

@@ -43,9 +43,8 @@ function FadedCarousel({ children }: { children: React.ReactNode }) {
       {/* Left fade + Netflix-style arrow */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute top-0 bottom-2 left-0 w-12 bg-gradient-to-r from-stone-50 via-stone-50/85 to-transparent transition-opacity duration-200 ease-out ${
-          canLeft ? 'opacity-100' : 'opacity-0'
-        }`}
+        className={`pointer-events-none absolute top-0 bottom-2 left-0 w-12 bg-gradient-to-r from-stone-50 via-stone-50/85 to-transparent transition-opacity duration-200 ease-out ${canLeft ? 'opacity-100' : 'opacity-0'
+          }`}
       />
       <div className="pointer-events-none absolute top-0 bottom-2 left-2 z-10 flex items-center">
         <button
@@ -54,9 +53,8 @@ function FadedCarousel({ children }: { children: React.ReactNode }) {
           aria-label="Scroll left"
           tabIndex={canLeft ? 0 : -1}
           style={{ willChange: 'transform, opacity' }}
-          className={`h-9 w-9 rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 hover:border-orange-400 hover:bg-orange-50 text-stone-700 hover:text-orange-600 shadow-md flex items-center justify-center cursor-pointer transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${
-            canLeft ? 'opacity-95 scale-100 pointer-events-auto' : 'opacity-0 scale-75 pointer-events-none'
-          }`}
+          className={`h-9 w-9 rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 hover:border-orange-400 hover:bg-orange-50 text-stone-700 hover:text-orange-600 shadow-md flex items-center justify-center cursor-pointer transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${canLeft ? 'opacity-95 scale-100 pointer-events-auto' : 'opacity-0 scale-75 pointer-events-none'
+            }`}
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
@@ -65,9 +63,8 @@ function FadedCarousel({ children }: { children: React.ReactNode }) {
       {/* Right fade + Netflix-style arrow */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute top-0 bottom-2 right-0 w-14 bg-gradient-to-l from-stone-50 via-stone-50/85 to-transparent transition-opacity duration-200 ease-out ${
-          canRight ? 'opacity-100' : 'opacity-0'
-        }`}
+        className={`pointer-events-none absolute top-0 bottom-2 right-0 w-14 bg-gradient-to-l from-stone-50 via-stone-50/85 to-transparent transition-opacity duration-200 ease-out ${canRight ? 'opacity-100' : 'opacity-0'
+          }`}
       />
       <div className="pointer-events-none absolute top-0 bottom-2 right-2 z-10 flex items-center">
         <button
@@ -76,9 +73,8 @@ function FadedCarousel({ children }: { children: React.ReactNode }) {
           aria-label="Scroll right"
           tabIndex={canRight ? 0 : -1}
           style={{ willChange: 'transform, opacity' }}
-          className={`h-9 w-9 rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 hover:border-orange-400 hover:bg-orange-50 text-stone-700 hover:text-orange-600 shadow-md flex items-center justify-center cursor-pointer transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${
-            canRight ? 'opacity-95 scale-100 pointer-events-auto' : 'opacity-0 scale-75 pointer-events-none'
-          }`}
+          className={`h-9 w-9 rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 hover:border-orange-400 hover:bg-orange-50 text-stone-700 hover:text-orange-600 shadow-md flex items-center justify-center cursor-pointer transition-[opacity,transform,background-color,border-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${canRight ? 'opacity-95 scale-100 pointer-events-auto' : 'opacity-0 scale-75 pointer-events-none'
+            }`}
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -95,14 +91,30 @@ interface CardCarouselsProps {
 }
 
 function VegDot({ vegType, jain }: { vegType: string; jain?: boolean }) {
-  const color =
-    vegType === 'nonveg' ? 'border-red-600 bg-red-600' : vegType === 'egg' ? 'border-amber-500 bg-amber-500' : 'border-emerald-600 bg-emerald-600';
+  const isNonVeg = vegType === 'nonveg';
+  const isEgg = vegType === 'egg';
+  const color = isNonVeg
+    ? 'border-red-600 bg-red-600'
+    : isEgg
+      ? 'border-amber-500 bg-amber-500'
+      : 'border-emerald-600 bg-emerald-600';
+  const labelColor = isNonVeg
+    ? 'text-red-700'
+    : isEgg
+      ? 'text-amber-700'
+      : 'text-emerald-700';
+  const labelText = isNonVeg ? 'Non-Veg' : isEgg ? 'Egg' : 'Veg';
   return (
-    <span className="inline-flex items-center gap-1">
-      <span className={`h-3.5 w-3.5 rounded-xs border flex items-center justify-center ${color.split(' ')[0]}`}>
+    <span className="inline-flex items-center gap-1.5">
+      <span className={`h-3.5 w-3.5 rounded-xs border flex items-center justify-center shrink-0 ${color.split(' ')[0]}`}>
         <span className={`h-1.5 w-1.5 rounded-full ${color.split(' ')[1]}`} />
       </span>
-      {jain && <span className="text-[9px] font-bold px-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">JAIN</span>}
+      <span className={`text-[10px] font-bold ${labelColor}`}>{labelText}</span>
+      {jain && (
+        <span className="text-[9px] font-bold px-1 rounded bg-sky-50 text-sky-700 border border-sky-200">
+          JAIN
+        </span>
+      )}
     </span>
   );
 }
@@ -116,15 +128,15 @@ export function CardCarousels({
   const [hvChecked, setHvChecked] = useState(false);
 
   return (
-    <div className="w-full space-y-2.5 mt-2 animate-step-in">
+    <div className="w-full space-y-2.5 mt-2 animate-carousel-pop">
       {/* Restaurant Carousel */}
       {cards.restaurants && cards.restaurants.length > 0 && (
         <FadedCarousel>
           {cards.restaurants.map((r, idx) => (
             <div
               key={r.id}
-              style={{ animationDelay: `${Math.min(idx * 45, 220)}ms` }}
-              className="tw-card-hover animate-step-in snap-start shrink-0 w-56 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-xs hover:border-orange-300 flex flex-col justify-between"
+              style={{ animationDelay: `${Math.min(idx * 55, 360)}ms` }}
+              className="tw-card-hover animate-carousel-pop snap-start shrink-0 w-56 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-xs hover:border-orange-300 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -170,8 +182,8 @@ export function CardCarousels({
           {cards.dishes.map((d, idx) => (
             <div
               key={d.id}
-              style={{ animationDelay: `${Math.min(idx * 40, 220)}ms` }}
-              className="tw-card-hover animate-step-in snap-start shrink-0 w-52 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-xs hover:border-orange-300 flex flex-col justify-between"
+              style={{ animationDelay: `${Math.min(idx * 55, 360)}ms` }}
+              className="tw-card-hover animate-carousel-pop snap-start shrink-0 w-52 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-xs hover:border-orange-300 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between gap-1 mb-1">

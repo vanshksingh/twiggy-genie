@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Sparkles, MapPin, IndianRupee, Mail, Lock, User } from 'lucide-react';
+import { ShieldCheck, Sparkles, IndianRupee, Mail, Lock, User } from 'lucide-react';
 import { apiFetch } from '../api';
 import { ALL_ALLERGENS, CITIES, DietType, UserProfile } from '../types';
+import { getCityMeta } from './CityAvatar';
 import { AllergenChip, DietSegment, SkinnedSelect } from './SkinnedControls';
 
 const SLIDES = [
   { img: '/assets/genie-lamp.png', title: 'One lamp, real tool calls', caption: 'Watch every menu search and basket step live with full transparency.' },
-  { img: '/assets/twiggy-logo.png', title: 'Diet, allergies & Group Orders', caption: 'Hard-coded safety rules, plus No Money Mode for friends.' },
+  { img: '/assets/twiggy-logo.png', title: 'Diet, allergies & Group Orders', caption: 'Hard-coded safety rules, plus Host Mode for friends.' },
 ];
 
 interface AuthModalProps {
@@ -177,8 +178,16 @@ export function AuthModal({ onAuthenticated }: AuthModalProps) {
                   <SkinnedSelect
                     value={city}
                     onChange={setCity}
-                    options={CITIES.map((c) => ({ value: c, label: c }))}
-                    icon={<MapPin className="h-3.5 w-3.5" />}
+                    options={CITIES.map((c) => {
+                      const meta = getCityMeta(c);
+                      const CIcon = meta.Icon;
+                      return {
+                        value: c,
+                        label: c,
+                        badge: meta.code,
+                        icon: <CIcon className="h-3.5 w-3.5" />,
+                      };
+                    })}
                     compact
                   />
                   <div className="relative">

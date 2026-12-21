@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Check,
+  CreditCard,
   IndianRupee,
   LogOut,
   MapPin,
@@ -10,8 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../api';
+import { getSavedPaymentMethod, PAYMENT_METHODS, PaymentMethodId, setSavedPaymentMethod } from '../payment';
 import { ALL_ALLERGENS, CITIES, DietType, UserProfile } from '../types';
-import { CityAvatar } from './CityAvatar';
+import { CityAvatar, getCityMeta } from './CityAvatar';
 import { AllergenChip, AnimatedModal, DietSegment, SkinnedSelect } from './SkinnedControls';
 
 interface SettingsModalProps {
@@ -31,6 +33,7 @@ export function SettingsModal({ token, user, onUpdated, onOpenMcp, onLogout, onC
   const [diet, setDiet] = useState<DietType>(user.diet);
   const [allergens, setAllergens] = useState<string[]>(user.allergens);
   const [budget, setBudget] = useState(user.default_budget);
+  const [payMethod, setPayMethod] = useState<PaymentMethodId>(() => getSavedPaymentMethod());
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [errMsg, setErrMsg] = useState('');
@@ -51,6 +54,7 @@ export function SettingsModal({ token, user, onUpdated, onOpenMcp, onLogout, onC
         token,
       );
       onUpdated(updated);
+      setSavedPaymentMethod(payMethod);
       setStatus('saved');
       setTimeout(() => setStatus((s) => (s === 'saved' ? 'idle' : s)), 2400);
     } catch (e) {
@@ -97,8 +101,16 @@ export function SettingsModal({ token, user, onUpdated, onOpenMcp, onLogout, onC
               <SkinnedSelect
                 value={city}
                 onChange={(v) => { setCity(v); setStatus('idle'); }}
-                options={CITIES.map((c) => ({ value: c, label: c }))}
-                icon={<MapPin className="h-3.5 w-3.5" />}
+                options={CITIES.map((c) => {
+                  const meta = getCityMeta(c);
+                  const CIcon = meta.Icon;
+                  return {
+                    value: c,
+                    label: c,
+                    badge: meta.code,
+                    icon: <CIcon className="h-3.5 w-3.5" />,
+                  };
+                })}
                 compact
               />
             </div>
@@ -159,6 +171,45 @@ export function SettingsModal({ token, user, onUpdated, onOpenMcp, onLogout, onC
                   onChange={(e) => { setBudget(Number(e.target.value)); setStatus('idle'); }}
                   className="tw-input pl-9 pr-3 py-2.5 text-xs font-bold"
                 />
+              </div>
+              <p className="text-[11px] text-stone-500 px-0.5">
+                Used by Genie as your preferred price cap when you don&apos;t mention one.
+              </p>
+            </div>
+
+            {/* Demo Payment Method */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between px-0.5">
+                <label className="text-[10px] uppercase tracking-wider font-extrabold text-stone-500 inline-flex items-center gap-1">
+                  <CreditCard className="h-3 w-3 text-orange-500" /> Payment Method
+                </label>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700">
+                  Demo Only
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {PAYMENT_METHODS.map((pm) => {
+                  const active = payMethod === pm.id;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      onClick={() => {
+                        setPayMethod(pm.id);
+                        setSavedPaymentMethod(pm.id);
+                        setStatus('idle');
+                      }}
+                      className={`tw-press rounded-xl border-[1.5px] px-2 py-2 text-left cursor-pointer ${
+                        active
+                          ? 'border-orange-400 bg-orange-50 text-orange-900 shadow-xs'
+                          : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold truncate">{pm.label.replace(' (Demo)', '')}</div>
+                      <div className="text-[10px] text-stone-500 truncate">{pm.sublabel}</div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

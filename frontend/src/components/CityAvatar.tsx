@@ -9,31 +9,33 @@ const CITY_META: Record<string, { code: string; Icon: typeof Building2 }> = {
   pune: { code: 'PNQ', Icon: Building2 },
 };
 
-const PALETTES = [
-  'from-orange-400 to-amber-500 text-white',
-  'from-teal-500 to-emerald-500 text-white',
-  'from-sky-500 to-indigo-500 text-white',
-  'from-rose-400 to-orange-500 text-white',
-  'from-emerald-500 to-lime-500 text-stone-900',
-  'from-amber-400 to-orange-500 text-stone-900',
-];
+const DIET_PALETTE: Record<string, string> = {
+  veg: 'from-emerald-500 to-green-600 text-white',
+  jain: 'from-sky-500 to-blue-600 text-white',
+  eggetarian: 'from-amber-400 to-yellow-500 text-stone-900',
+  nonveg: 'from-rose-500 to-red-600 text-white',
+};
 
-function hashString(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i += 1) {
-    h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  }
-  return h;
+export const DIET_TEXT_COLOR: Record<string, string> = {
+  veg: 'text-emerald-700',
+  jain: 'text-sky-700',
+  eggetarian: 'text-amber-700',
+  egg: 'text-amber-700',
+  nonveg: 'text-red-700',
+};
+
+export function getCityMeta(city: string): { code: string; Icon: typeof Building2 } {
+  return CITY_META[city.trim().toLowerCase()] || { code: city.slice(0, 3).toUpperCase() || 'TWG', Icon: Building2 };
 }
 
 export function CityAvatar({ city, diet, name, size = 'md' }: { city: string; diet: string; name: string; size?: 'sm' | 'md' }) {
-  const meta = CITY_META[city.trim().toLowerCase()] || { code: city.slice(0, 3).toUpperCase() || 'TWG', Icon: Building2 };
-  const palette = PALETTES[hashString(`${diet}:${name}`) % PALETTES.length];
+  const meta = getCityMeta(city);
+  const palette = DIET_PALETTE[diet.trim().toLowerCase()] || 'from-orange-400 to-amber-500 text-white';
   const Icon = meta.Icon;
 
   return (
     <div
-      className={`rounded-2xl bg-gradient-to-br ${palette} shadow-sm border-2 border-stone-900/10 flex flex-col items-center justify-center shrink-0 select-none ${
+      className={`rounded-2xl bg-gradient-to-br ${palette} shadow-sm border-2 border-white/70 flex flex-col items-center justify-center shrink-0 select-none ${
         size === 'sm' ? 'h-8 w-8' : 'h-10 w-10'
       }`}
       title={`${name} · ${city} (${diet})`}

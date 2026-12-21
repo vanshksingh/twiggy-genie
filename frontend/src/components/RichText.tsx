@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
@@ -99,4 +99,54 @@ export function RichText({ content }: { content: string }) {
   flushList('lst_end');
 
   return <div className="space-y-0.5 break-words">{blocks}</div>;
+}
+
+/** Smoothly types out freshly received assistant replies without re-typing old history. */
+export function TypewriterRichText({
+  content,
+  animate,
+}: {
+  content: string;
+  animate: boolean;
+}) {
+  const [shownLen, setShownLen] = useState<number>(() => (animate ? 0 : content.length));
+  const contentRef = useRef(content);
+  contentRef.current = content;
+
+  useEffect(() => {
+    if (!animate) {
+      setShownLen(content.length);
+      return;
+    }
+    let rafId = 0;
+    let last = performance.now();
+
+    const tick = (now: number) => {
+      const target = contentRef.current.length;
+      const dt = Math.min(now - last, 64);
+      if (dt >= 16) {
+        last = now;
+        setShownLen((prev) => {
+          if (prev >= target) return prev;
+          const remaining = target - prev;
+          // Smoothly catch up faster if a large burst arrives, steady typewriter pace otherwise
+          const step = remaining > 120 ? Math.ceil(remaining / 14) : remaining > 40 ? 3 : 2;
+          return Math.min(target, prev + step);
+        });
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [animate, content.length]);
+
+  const isTyping = animate && shownLen < content.length;
+  const visible = content.slice(0, shownLen);
+
+  return (
+    <div className={isTyping ? 'typing-caret' : ''}>
+      <RichText content={visible} />
+    </div>
+  );
 }

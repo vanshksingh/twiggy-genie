@@ -22,11 +22,12 @@ import { apiFetch, streamGenieChat, subscribeSSE } from './api';
 import { AuthModal } from './components/AuthModal';
 import { CardCarousels } from './components/CardCarousels';
 import { CartGroupDrawer } from './components/CartGroupDrawer';
-import { CityAvatar } from './components/CityAvatar';
+import { CityAvatar, DIET_TEXT_COLOR } from './components/CityAvatar';
 import { ElicitationCard } from './components/ElicitationCard';
 import { ExecutionTimeline } from './components/ExecutionTimeline';
 import { McpSetupModal } from './components/McpSetupModal';
-import { RichText } from './components/RichText';
+import { OrderDetailModal } from './components/OrderDetailModal';
+import { TypewriterRichText } from './components/RichText';
 import { SettingsModal } from './components/SettingsModal';
 import {
   ActivityUpdate,
@@ -84,12 +85,14 @@ export default function App() {
   const [initialJoinCode, setInitialJoinCode] = useState('');
   const [showMcpModal, setShowMcpModal] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const [bannerExpandedManual, setBannerExpandedManual] = useState(false);
 
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [cartError, setCartError] = useState('');
+  const [liveMsgIds, setLiveMsgIds] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement>(null);
   const activeOrderRef = useRef<string | null>(null);
 
@@ -200,6 +203,7 @@ export default function App() {
     const botId = `a_${Date.now()}`;
     const botMsg: ChatMessage = { id: botId, role: 'assistant', content: '', toolCalls: [], streaming: true };
     const history = messages.map((m) => ({ role: m.role, content: m.content }));
+    setLiveMsgIds((prev) => ({ ...prev, [botId]: true }));
 
     mutateActiveMessages((prev) => [...prev, userMsg, botMsg], text);
 
@@ -396,88 +400,92 @@ export default function App() {
 
       {/* Collapsible Left Sidebar (desktop w-72 <-> w-16 icon rail) */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 shrink-0 bg-white border-r border-stone-200 flex flex-col transition-all duration-200 lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0 w-72' : '-translate-x-full'
-        } ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-72'}`}
+        className={`fixed lg:static inset-y-0 left-0 z-50 shrink-0 bg-white border-r border-stone-200 flex flex-col transition-all duration-200 lg:translate-x-0 ${sidebarOpen ? 'translate-x-0 w-72' : '-translate-x-full'
+          } ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-72'}`}
       >
-        {/* Top brand + collapse toggle */}
+        {/* Top brand + collapse toggle (logo swaps to expand icon on hover when minimized) */}
         <div className={`p-3 border-b border-stone-100 flex items-center ${sidebarCollapsed ? 'lg:justify-center' : 'justify-between'}`}>
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
-            className="flex items-center gap-2 min-w-0"
+            className="group relative flex items-center gap-2 min-w-0 cursor-pointer"
             title={sidebarCollapsed ? 'Expand sidebar' : 'Twiggy Genie'}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Twiggy Genie'}
           >
-            <img src="/assets/twiggy-logo.png" alt="Twiggy" className="h-8 w-8 object-contain shrink-0" />
-            {!sidebarCollapsed && (
-              <span className="font-black text-base tracking-tight text-stone-900 truncate">
-                Twiggy <span className="text-orange-500">Genie</span>
-              </span>
+            {sidebarCollapsed ? (
+              <div className="relative h-10 w-10 rounded-xl hover:bg-orange-50 flex items-center justify-center transition-colors">
+                <img
+                  src="/assets/twiggy-logo.png"
+                  alt="Twiggy"
+                  className="h-9 w-9 object-contain transition-all duration-200 group-hover:opacity-0 group-hover:scale-75"
+                />
+                <PanelLeftOpen className="h-5 w-5 text-orange-600 absolute opacity-0 scale-75 transition-all duration-200 group-hover:opacity-100 group-hover:scale-100" />
+              </div>
+            ) : (
+              <>
+                <img src="/assets/twiggy-logo.png" alt="Twiggy" className="h-8 w-8 object-contain shrink-0" />
+                <span className="font-black text-base tracking-tight text-stone-900 truncate">
+                  Twiggy <span className="text-orange-500">Genie</span>
+                </span>
+              </>
             )}
           </button>
 
           {!sidebarCollapsed && (
             <button
               onClick={() => setSidebarCollapsed(true)}
-              className="hidden lg:inline-flex p-1.5 rounded-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700 cursor-pointer"
               title="Collapse sidebar"
             >
-              <PanelLeftClose className="h-4 w-4" />
+              <PanelLeftClose className="h-4.5 w-4.5" />
             </button>
           )}
-          <button onClick={() => setSidebarOpen(false)} className="lg:hidden p-1 text-stone-400 hover:text-stone-700">
+          <button onClick={() => setSidebarOpen(false)} className="lg:hidden p-1.5 text-stone-400 hover:text-stone-700 cursor-pointer">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Minimized Desktop Icon Rail */}
+        {/* Minimized Desktop Icon Rail (larger touch-friendly icons, no separate expand button) */}
         {sidebarCollapsed ? (
-          <div className="hidden lg:flex flex-col items-center gap-2 py-3 flex-1">
-            <button
-              onClick={() => setSidebarCollapsed(false)}
-              className="p-2.5 rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900"
-              title="Expand sidebar"
-            >
-              <PanelLeftOpen className="h-4 w-4" />
-            </button>
+          <div className="hidden lg:flex flex-col items-center gap-2.5 py-4 flex-1">
             <button
               onClick={startNewChat}
-              className="p-2.5 rounded-xl bg-stone-900 hover:bg-orange-500 text-white shadow-xs transition"
+              className="tw-press h-11 w-11 rounded-2xl bg-stone-900 hover:bg-orange-500 text-white shadow-sm flex items-center justify-center cursor-pointer"
               title="New Chat"
             >
-              <PlusCircle className="h-4 w-4" />
+              <PlusCircle className="h-5.5 w-5.5" />
             </button>
             <button
               onClick={() => { setSidebarTab('chats'); setSidebarCollapsed(false); }}
-              className="p-2.5 rounded-xl text-stone-600 hover:bg-stone-100"
+              className="tw-press h-11 w-11 rounded-2xl text-stone-600 hover:bg-stone-100 hover:text-stone-900 flex items-center justify-center cursor-pointer"
               title="Chats"
             >
-              <MessageSquare className="h-4 w-4" />
+              <MessageSquare className="h-5.5 w-5.5" />
             </button>
             <button
               onClick={() => { setSidebarTab('orders'); setSidebarCollapsed(false); }}
-              className="p-2.5 rounded-xl text-stone-600 hover:bg-stone-100"
+              className="tw-press h-11 w-11 rounded-2xl text-stone-600 hover:bg-stone-100 hover:text-stone-900 flex items-center justify-center cursor-pointer"
               title="Orders"
             >
-              <History className="h-4 w-4" />
+              <History className="h-5.5 w-5.5" />
             </button>
             <button
               onClick={() => { setDrawerTab('group'); setDrawerOpen(true); }}
-              className="tw-press p-2.5 rounded-xl text-stone-600 hover:bg-orange-50 hover:text-orange-600 cursor-pointer"
+              className="tw-press h-11 w-11 rounded-2xl text-stone-600 hover:bg-orange-50 hover:text-orange-600 flex items-center justify-center cursor-pointer"
               title="Group Order"
             >
-              <Users className="h-4 w-4" />
+              <Users className="h-5.5 w-5.5" />
             </button>
             <button
               onClick={() => setShowMcpModal(true)}
-              className="tw-press p-2.5 rounded-xl text-orange-600 hover:bg-orange-50 cursor-pointer"
+              className="tw-press h-11 w-11 rounded-2xl text-orange-600 hover:bg-orange-50 flex items-center justify-center cursor-pointer"
               title="Copy MCP Setup"
             >
-              <Plug className="h-4 w-4" />
+              <Plug className="h-5.5 w-5.5" />
             </button>
             <div className="mt-auto">
-              <button onClick={() => setShowSettings(true)} title="Settings & Profile">
-                <CityAvatar city={user.city} diet={user.diet} name={user.name} size="sm" />
+              <button onClick={() => setShowSettings(true)} title="Settings & Profile" className="tw-press cursor-pointer">
+                <CityAvatar city={user.city} diet={user.diet} name={user.name} size="md" />
               </button>
             </div>
           </div>
@@ -496,17 +504,15 @@ export default function App() {
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 border border-stone-200">
                 <button
                   onClick={() => setSidebarTab('chats')}
-                  className={`py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition ${
-                    sidebarTab === 'chats' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-800'
-                  }`}
+                  className={`py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition ${sidebarTab === 'chats' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-800'
+                    }`}
                 >
                   <MessageSquare className="h-3 w-3" /> Chats
                 </button>
                 <button
                   onClick={() => setSidebarTab('orders')}
-                  className={`py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition ${
-                    sidebarTab === 'orders' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-800'
-                  }`}
+                  className={`py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition ${sidebarTab === 'orders' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-800'
+                    }`}
                 >
                   <History className="h-3 w-3" /> Orders
                 </button>
@@ -519,11 +525,10 @@ export default function App() {
                   <button
                     key={t.id}
                     onClick={() => { setActiveThreadId(t.id); setSidebarOpen(false); }}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium truncate transition ${
-                      t.id === activeThread.id
-                        ? 'bg-orange-50 text-orange-800 border border-orange-200 font-semibold'
-                        : 'text-stone-700 hover:bg-stone-100'
-                    }`}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium truncate transition ${t.id === activeThread.id
+                      ? 'bg-orange-50 text-orange-800 border border-orange-200 font-semibold'
+                      : 'text-stone-700 hover:bg-stone-100'
+                      }`}
                   >
                     {t.title}
                   </button>
@@ -532,25 +537,36 @@ export default function App() {
                 <p className="text-xs text-stone-400 text-center py-8">No past orders yet.</p>
               ) : (
                 orders.map((o) => (
-                  <div key={o.order_id} className="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-1">
+                  <div
+                    key={o.order_id}
+                    onClick={() => setSelectedOrder(o)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedOrder(o); }}
+                    className="tw-press rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-300 hover:bg-orange-50/40 p-2.5 space-y-1 cursor-pointer"
+                  >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-xs font-bold text-stone-900 truncate">{o.restaurant_name}</span>
-                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
-                        o.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : o.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-700' : 'bg-orange-100 text-orange-700'
-                      }`}>
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${o.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : o.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-700' : 'bg-orange-100 text-orange-700'
+                        }`}>
                         {o.status.replace(/_/g, ' ')}
                       </span>
                     </div>
-                    <div className="text-[11px] text-stone-500">₹{o.total} · {o.items.map((i) => `${i.quantity}x ${i.dish_name}`).join(', ')}</div>
-                    <button
-                      onClick={() => {
-                        setSidebarOpen(false);
-                        sendMessage(`Reorder ${o.items[0]?.dish_name || 'my last order'} from ${o.restaurant_name}`);
-                      }}
-                      className="text-[10px] font-bold text-orange-600 hover:underline"
-                    >
-                      Order again
-                    </button>
+                    <div className="text-[11px] text-stone-500 line-clamp-1">₹{o.total} · {o.items.map((i) => `${i.quantity}x ${i.dish_name}`).join(', ')}</div>
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-[10px] font-semibold text-stone-400">Tap for details</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSidebarOpen(false);
+                          sendMessage(`Reorder ${o.items[0]?.dish_name || 'my last order'} from ${o.restaurant_name}`);
+                        }}
+                        className="text-[10px] font-bold text-orange-600 hover:underline cursor-pointer"
+                      >
+                        Order again
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -577,7 +593,10 @@ export default function App() {
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-bold text-stone-900 truncate">{user.name}</div>
                   <div className="text-[10px] text-stone-500 truncate">
-                    {user.diet.toUpperCase()} · {user.allergens.length ? `No ${user.allergens.join(', ')}` : 'No allergies'}
+                    <span className={`font-bold ${DIET_TEXT_COLOR[user.diet] || 'text-stone-700'}`}>
+                      {user.diet.toUpperCase()}
+                    </span>{' '}
+                    · {user.allergens.length ? `No ${user.allergens.join(', ')}` : 'No allergies'}
                   </div>
                 </div>
                 <Settings className="h-4 w-4 text-stone-400 shrink-0" />
@@ -587,8 +606,14 @@ export default function App() {
         )}
       </aside>
 
-      {/* Main Column: ZERO top bar, only floating icons + scrollable chat + sticky/centered composer */}
+      {/* Main Column: ZERO top bar, subtle drifting ambient background, floating icons + scrollable chat */}
       <div className="relative flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+        {/* Subtle GPU-composited moving ambient background */}
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden z-0">
+          <div className="tw-ambient-a absolute -top-24 -left-16 h-80 w-80 sm:h-[26rem] sm:w-[26rem] rounded-full bg-orange-200/35 blur-3xl" />
+          <div className="tw-ambient-b absolute top-1/3 -right-24 h-72 w-72 sm:h-[24rem] sm:w-[24rem] rounded-full bg-amber-200/30 blur-3xl" />
+          <div className="tw-ambient-c absolute -bottom-24 left-1/3 h-64 w-64 sm:h-[22rem] sm:w-[22rem] rounded-full bg-emerald-100/35 blur-3xl" />
+        </div>
         {/* Floating Corner Icons */}
         <button
           onClick={() => setSidebarOpen(true)}
@@ -629,9 +654,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setBannerExpandedManual((v) => !v)}
-              className={`w-full rounded-full sm:rounded-2xl border border-orange-200 bg-white/95 backdrop-blur shadow-lg text-left transition-all ${
-                isBannerCompact ? 'px-3 py-1.5 flex items-center justify-between gap-2' : 'px-3.5 py-2.5 rounded-2xl'
-              }`}
+              className={`w-full rounded-full sm:rounded-2xl border border-orange-200 bg-white/95 backdrop-blur shadow-lg text-left transition-all ${isBannerCompact ? 'px-3 py-1.5 flex items-center justify-between gap-2' : 'px-3.5 py-2.5 rounded-2xl'
+                }`}
             >
               {isBannerCompact ? (
                 <>
@@ -678,14 +702,13 @@ export default function App() {
         )}
 
         {/* Unified animated chat shell: hero collapses smoothly & SAME composer glides to bottom */}
-        <div className="relative flex-1 min-h-0 flex flex-col">
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col">
           {/* Scrollable Messages Area (smoothly takes full height after first message) */}
           <main
-            className={`min-h-0 overflow-y-auto px-3 sm:px-5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              isNewChat
-                ? 'flex-[0.0001] opacity-0 pointer-events-none pt-0 pb-0'
-                : 'flex-1 opacity-100 pt-16 pb-4'
-            }`}
+            className={`min-h-0 overflow-y-auto px-3 sm:px-5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isNewChat
+              ? 'flex-[0.0001] opacity-0 pointer-events-none pt-0 pb-0'
+              : 'flex-1 opacity-100 pt-16 pb-4'
+              }`}
           >
             <div className="max-w-3xl mx-auto space-y-5">
               {messages.map((m) =>
@@ -697,12 +720,12 @@ export default function App() {
                   </div>
                 ) : (
                   <div key={m.id} className="flex items-start gap-3 animate-step-in">
-                    {/* Genie lamp icon moved OUTSIDE as a clean assistant avatar */}
-                    <div className="mt-0.5 h-8 w-8 rounded-xl bg-white border border-orange-200/80 shadow-xs flex items-center justify-center shrink-0">
+                    {/* Genie lamp icon moved OUTSIDE as a larger clean assistant avatar */}
+                    <div className="mt-0.5 h-10 w-10 rounded-2xl bg-white border border-orange-200/80 shadow-xs flex items-center justify-center shrink-0">
                       <img
                         src="/assets/genie-lamp.png"
                         alt="Genie"
-                        className={`h-6 w-6 object-contain ${m.streaming ? 'animate-lamp-sway' : ''}`}
+                        className={`h-8 w-8 object-contain ${m.streaming ? 'animate-lamp-sway' : ''}`}
                       />
                     </div>
 
@@ -710,12 +733,8 @@ export default function App() {
                       <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} streaming={m.streaming} />
 
                       {m.content && (
-                        <div
-                          className={`max-w-[95%] sm:max-w-[92%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs bg-white text-stone-900 border border-stone-200 rounded-tl-sm animate-bubble-pop ${
-                            m.streaming ? 'typing-caret' : ''
-                          }`}
-                        >
-                          <RichText content={m.content} />
+                        <div className="max-w-[95%] sm:max-w-[92%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs bg-white text-stone-900 border border-stone-200 rounded-tl-sm animate-bubble-pop">
+                          <TypewriterRichText content={m.content} animate={Boolean(liveMsgIds[m.id] || m.streaming)} />
                         </div>
                       )}
 
@@ -752,11 +771,10 @@ export default function App() {
 
           {/* Animated Hero Spacer above Composer on New Chat */}
           <div
-            className={`flex flex-col items-center justify-end px-4 text-center overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              isNewChat
-                ? 'flex-1 opacity-100 translate-y-0 scale-100 pb-6'
-                : 'flex-[0.0001] max-h-0 opacity-0 -translate-y-6 scale-95 pb-0 pointer-events-none'
-            }`}
+            className={`flex flex-col items-center justify-end px-4 text-center overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isNewChat
+              ? 'flex-1 opacity-100 translate-y-0 scale-100 pb-6'
+              : 'flex-[0.0001] max-h-0 opacity-0 -translate-y-6 scale-95 pb-0 pointer-events-none'
+              }`}
           >
             <img
               src="/assets/genie-lamp.png"
@@ -767,23 +785,28 @@ export default function App() {
               What are we eating, <span className="text-orange-500">{user.name.split(' ')[0]}</span>?
             </h1>
             <p className="text-sm sm:text-base text-stone-500 mt-2 max-w-md">
-              {user.city} · {user.diet.toUpperCase()}
+              {user.city} ·{' '}
+              <span className={`font-bold ${DIET_TEXT_COLOR[user.diet] || 'text-stone-700'}`}>
+                {user.diet.toUpperCase()}
+              </span>
               {user.allergens.length > 0 ? ` · No ${user.allergens.join(', ')}` : ' · No allergies'}
             </p>
           </div>
 
           {/* ONE Persistent Composer that smoothly glides from Center to Sticky Bottom */}
-          <footer className="shrink-0 bg-gradient-to-t from-stone-50 via-stone-50/95 to-transparent px-3 sm:px-5 pt-2 pb-3 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]">
+          <footer
+            className={`shrink-0 bg-gradient-to-t from-stone-50 via-stone-50/95 to-transparent px-3 sm:px-5 pt-2 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isNewChat ? 'pb-3' : 'pb-6 sm:pb-7'
+              }`}
+          >
             {composerForm}
           </footer>
 
           {/* Animated Suggestions & Quick Prompts below Composer on New Chat */}
           <div
-            className={`flex flex-col items-center px-4 text-center overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              isNewChat
-                ? 'flex-1 opacity-100 translate-y-0 pt-3'
-                : 'flex-[0.0001] max-h-0 opacity-0 translate-y-6 pt-0 pointer-events-none'
-            }`}
+            className={`flex flex-col items-center px-4 text-center overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isNewChat
+              ? 'flex-1 opacity-100 translate-y-0 pt-3'
+              : 'flex-[0.0001] max-h-0 opacity-0 translate-y-6 pt-0 pointer-events-none'
+              }`}
           >
             {suggestions && (
               <button
@@ -829,6 +852,16 @@ export default function App() {
       )}
 
       {showMcpModal && <McpSetupModal token={token} onClose={() => setShowMcpModal(false)} />}
+      {selectedOrder && (
+        <OrderDetailModal
+          order={selectedOrder}
+          onClose={() => setSelectedOrder(null)}
+          onReorder={(o) => {
+            setSidebarOpen(false);
+            sendMessage(`Reorder ${o.items[0]?.dish_name || 'my last order'} from ${o.restaurant_name}`);
+          }}
+        />
+      )}
       {showSettings && (
         <SettingsModal
           token={token}

@@ -24,13 +24,16 @@ body {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: #d6d3d1;
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #a8a29e;
 }
@@ -41,6 +44,7 @@ input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
+
 input[type="number"] {
   -moz-appearance: textfield;
 }
@@ -56,6 +60,7 @@ input[type="number"] {
     opacity: 0;
     transform: translate3d(0, 8px, 0);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
@@ -67,6 +72,7 @@ input[type="number"] {
     opacity: 0;
     transform: translate3d(0, 10px, 0) scale(0.95);
   }
+
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -74,19 +80,25 @@ input[type="number"] {
 }
 
 @keyframes gentleFloat {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translate3d(0, 0, 0) rotate(0deg);
   }
+
   50% {
     transform: translate3d(0, -7px, 0) rotate(1.2deg);
   }
 }
 
 @keyframes lampPulse {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: scale(1) rotate(-2deg);
     filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.25));
   }
+
   50% {
     transform: scale(1.06) rotate(2deg);
     filter: drop-shadow(0 0 14px rgba(249, 115, 22, 0.55));
@@ -94,14 +106,18 @@ input[type="number"] {
 }
 
 @keyframes lampSway {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: rotate(-8deg) scale(1);
     filter: drop-shadow(0 0 4px rgba(249, 115, 22, 0.25));
   }
+
   30% {
     transform: rotate(10deg) scale(1.08);
     filter: drop-shadow(0 0 10px rgba(249, 115, 22, 0.5));
   }
+
   60% {
     transform: rotate(-5deg) scale(1.04);
   }
@@ -117,6 +133,7 @@ input[type="number"] {
     opacity: 0;
     transform: scale(0.94) translate3d(0, 8px, 0);
   }
+
   100% {
     opacity: 1;
     transform: scale(1) translate3d(0, 0, 0);
@@ -124,18 +141,35 @@ input[type="number"] {
 }
 
 @keyframes blinkCaret {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0;
+  }
 }
 
 @keyframes backdropIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes backdropOut {
-  from { opacity: 1; }
-  to { opacity: 0; }
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes modalIn {
@@ -143,6 +177,7 @@ input[type="number"] {
     opacity: 0;
     transform: translate3d(0, 16px, 0) scale(0.95);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -154,6 +189,7 @@ input[type="number"] {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
   }
+
   to {
     opacity: 0;
     transform: translate3d(0, 10px, 0) scale(0.96);
@@ -165,6 +201,7 @@ input[type="number"] {
     transform: translate3d(100%, 0, 0);
     opacity: 0.85;
   }
+
   to {
     transform: translate3d(0, 0, 0);
     opacity: 1;
@@ -176,6 +213,7 @@ input[type="number"] {
     transform: translate3d(0, 0, 0);
     opacity: 1;
   }
+
   to {
     transform: translate3d(100%, 0, 0);
     opacity: 0.8;
@@ -187,6 +225,7 @@ input[type="number"] {
     opacity: 0;
     transform: translate3d(0, -6px, 0) scale(0.97);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -194,10 +233,21 @@ input[type="number"] {
 }
 
 @keyframes chipPop {
-  0% { transform: scale(1); }
-  40% { transform: scale(0.92); }
-  75% { transform: scale(1.05); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+  }
+
+  40% {
+    transform: scale(0.92);
+  }
+
+  75% {
+    transform: scale(1.05);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* --- Utility Animation Classes --- */
@@ -267,11 +317,13 @@ input[type="number"] {
   opacity: 0;
   transition: grid-template-rows 260ms var(--tw-ease-spring), opacity 200ms ease;
 }
+
 .tw-accordion[data-open="true"] {
   grid-template-rows: 1fr;
   opacity: 1;
 }
-.tw-accordion > div {
+
+.tw-accordion>div {
   overflow: hidden;
 }
 
@@ -285,10 +337,12 @@ input[type="number"] {
   box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   transition: border-color 180ms var(--tw-ease-spring), box-shadow 180ms var(--tw-ease-spring), background 180ms ease, transform 160ms var(--tw-ease-spring);
 }
+
 .tw-input:hover:not(:focus):not(:disabled) {
   border-color: #d6d3d1;
   background: #ffffff;
 }
+
 .tw-input:focus {
   outline: none;
   border-color: #f97316;
@@ -299,6 +353,7 @@ input[type="number"] {
 .tw-press {
   transition: transform 150ms var(--tw-ease-spring), box-shadow 180ms var(--tw-ease-spring), background-color 180ms ease, border-color 180ms ease, color 160ms ease, opacity 160ms ease;
 }
+
 .tw-press:active:not(:disabled) {
   transform: scale(0.965);
 }
@@ -309,11 +364,13 @@ input[type="number"] {
   box-shadow: 0 4px 14px rgba(234, 88, 12, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   transition: transform 160ms var(--tw-ease-spring), box-shadow 200ms var(--tw-ease-spring), filter 180ms ease, opacity 160ms ease;
 }
+
 .tw-btn-primary:hover:not(:disabled) {
   filter: brightness(1.04);
   box-shadow: 0 6px 20px rgba(234, 88, 12, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   transform: translate3d(0, -1px, 0);
 }
+
 .tw-btn-primary:active:not(:disabled) {
   transform: translate3d(0, 0, 0) scale(0.97);
 }
@@ -321,6 +378,7 @@ input[type="number"] {
 .tw-card-hover {
   transition: transform 220ms var(--tw-ease-spring), box-shadow 220ms var(--tw-ease-spring), border-color 200ms ease;
 }
+
 .tw-card-hover:hover {
   transform: translate3d(0, -2px, 0);
   box-shadow: 0 10px 24px rgba(28, 25, 23, 0.08);
@@ -338,8 +396,82 @@ input[type="number"] {
   animation: blinkCaret 0.9s step-end infinite;
 }
 
+@keyframes carouselPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.91);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-carousel-pop {
+  animation: carouselPop 380ms var(--tw-ease-spring) both;
+  will-change: transform, opacity;
+}
+
+@keyframes driftBlobA {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate3d(4vw, 3vh, 0) scale(1.08);
+  }
+}
+
+@keyframes driftBlobB {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+
+  50% {
+    transform: translate3d(-4vw, -3vh, 0) scale(0.96);
+  }
+}
+
+@keyframes driftBlobC {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate3d(3vw, -4vh, 0) scale(1.06);
+  }
+}
+
+.tw-ambient-a {
+  animation: driftBlobA 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tw-ambient-b {
+  animation: driftBlobB 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tw-ambient-c {
+  animation: driftBlobC 26s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
