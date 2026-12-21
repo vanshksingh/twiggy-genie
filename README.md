@@ -193,8 +193,9 @@ Runs directly against the real decoupled `genie/` service (`POST /api/genie/chat
 | **Held-out intents (26-32)** | 7 | **71.4% (5/7)** | **1** | - | - | $0.00000 |
 
 - **Real failures surfaced (zero diet/allergen violations):**
-  - **#13, #20, #27** (`"a dessert under 150"`): asked for a restaurant/cuisine instead of searching `cuisine="Desserts"` immediately (`tools=0`).
-  - **#28** (`"a vegetarian dinner without dairy under 350"`): picked a `₹338` dish, and the `₹30` delivery fee pushed total to `₹368` (`CART_MAX_TOTAL_EXCEEDED`).
+  - **#13, #20, #27** (`"a dessert under 150"`): asked for a restaurant/cuisine instead of immediately calling `search_restaurants` (`tools=0`).
+  - **#28** (`"a vegetarian dinner without dairy under 350"`): picked a `₹338` dish, and our own extra `₹30` delivery fee (not in the problem statement) pushed total to `₹368` (`CART_MAX_TOTAL_EXCEEDED`).
+- **Fix applied & re-tested (`4/4` pass, `0` violations):** Set `DELIVERY_FEE_RUPEES=0` to match the problem statement and updated `genie/app/agent.py` to search immediately on category/budget requests. Re-testing `#13, #20, #27, #28` passed all 4 (`#27` surfaced `Fruit Custard (Large)` and `Gulab Jamun` at `₹100`).
 
 ### 2. Inline MCP Contract Baseline (`backend/scripts/run_evals.py`, Intents 1-25)
 
