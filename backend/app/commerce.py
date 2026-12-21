@@ -100,7 +100,7 @@ def _build_restaurant_out(
 ) -> RestaurantOut:
     dist_km, eta_min = calculate_eta_minutes(min_prep, user.lat, user.lng, rest.lat, rest.lng)
     desc_rec: RestaurantDescription | None = rest.description_record
-    # Expose ONLY the persisted sanitized description — never raw_description!
+    # Expose ONLY the persisted sanitized description, never raw_description!
     if desc_rec is not None:
         if desc_rec.sanitization_status == "clean":
             sanitized_desc = desc_rec.sanitized_description or ""
@@ -121,10 +121,13 @@ def _build_restaurant_out(
     safe_count = None
     if dishes is not None:
         if dishes:
-            prices = [d.price for d in dishes]
+            safe_dishes = [d for d in dishes if evaluate_dish_safety(user, d)[0]]
+            # Show pricing anchored on safe dishes when any exist, so allergen/diet conflicts don't mislead.
+            price_pool = safe_dishes if safe_dishes else dishes
+            prices = [d.price for d in price_pool]
             min_price = min(prices)
             avg_price = round(sum(prices) / len(prices))
-            safe_count = sum(1 for d in dishes if evaluate_dish_safety(user, d)[0])
+            safe_count = len(safe_dishes)
         else:
             safe_count = 0
 
@@ -204,7 +207,7 @@ def search_restaurants(
         effective_city = "Bengaluru"
 
     # Hinglish backup safety net: only fill hints when agent passes raw Hinglish in `query`.
-    effective_query = query.strip() if query else None
+    effective_query = query.strip()[:200] if query else None
     if effective_query:
         hq = normalize_hinglish_query(effective_query)
         if hq["is_hinglish"]:
@@ -236,8 +239,20 @@ def search_restaurants(
     if open_only:
         stmt = stmt.where(Restaurant.is_open.is_(True))
 
+    # Clamp spice bounds to valid 0..5 range so callers passing e.g. max_spice=10 behave sensibly.
+    if min_spice is not None:
+        min_spice = max(0, min(5, int(min_spice)))
+    if max_spice is not None:
+        max_spice = max(0, min(5, int(max_spice)))
+    if max_price is not None and max_price < 0:
+        raise GuardrailError("INVALID_PRICE", "max_price must be 0 or greater.", status_code=400)
+
     restaurants = db.scalars(stmt).all()
+    # Always exclude the authenticated user's profile allergens when computing search matches if none passed explicitly
+    # (unless the user has no allergies), while preserving explicit extra exclude_allergens passed by caller.
     excl = set(normalize_allergens(exclude_allergens))
+    if not excl and user.allergens:
+        excl = set(normalize_allergens(user.allergens))
     scored_results: list[tuple[float, RestaurantOut]] = []
 
     for rest in restaurants:
@@ -421,6 +436,43 @@ def view_cart(db: Session, user: User) -> CartOut:
     )
 
 
+def _open_alternatives_for_closed_restaurant(db: Session, user: User, rest: Restaurant, limit: int = 3) -> list[dict[str, Any]]:
+    """Suggest safe open restaurants/dishes in the same city and cuisine when a restaurant is closed."""
+    candidates = db.scalars(
+        select(Restaurant)
+        .options(selectinload(Restaurant.dishes))
+        .where(
+            Restaurant.city == rest.city,
+            Restaurant.is_open.is_(True),
+            Restaurant.id != rest.id,
+        )
+    ).all()
+    candidates.sort(key=lambda r: (r.cuisine != rest.cuisine, -r.rating))
+    alts: list[dict[str, Any]] = []
+    for cand in candidates:
+        safe_dishes = [d for d in cand.dishes if evaluate_dish_safety(user, d)[0]]
+        if not safe_dishes:
+            continue
+        best = sorted(safe_dishes, key=lambda d: (-d.rating, d.price))[0]
+        dist_km, eta_min = calculate_eta_minutes(best.prep_minutes, user.lat, user.lng, cand.lat, cand.lng)
+        alts.append(
+            {
+                "restaurant_id": cand.id,
+                "restaurant_name": cand.name,
+                "cuisine": cand.cuisine,
+                "rating": cand.rating,
+                "eta_minutes": eta_min,
+                "distance_km": dist_km,
+                "suggested_dish_id": best.id,
+                "suggested_dish_name": best.name,
+                "suggested_dish_price": best.price,
+            }
+        )
+        if len(alts) >= limit:
+            break
+    return alts
+
+
 def add_to_cart(
     db: Session,
     user: User,
@@ -430,6 +482,8 @@ def add_to_cart(
 ) -> CartOut:
     if quantity < 1 or quantity > 50:
         raise GuardrailError("INVALID_QUANTITY", "Quantity must be between 1 and 50.", status_code=400)
+    if notes is not None and len(notes) > 250:
+        raise GuardrailError("INVALID_NOTES", "Order notes must be 250 characters or fewer.", status_code=400)
 
     did = dish_id.strip().upper()
     dish = db.get(Dish, did)
@@ -440,7 +494,15 @@ def add_to_cart(
     if not rest:
         raise GuardrailError("RESTAURANT_NOT_FOUND", f"Restaurant '{dish.restaurant_id}' not found.", status_code=404)
 
-    # Hard-coded guardrails: closed restaurant, diet, allergens
+    # Hard-coded guardrails: closed restaurant (with safe open alternatives), diet, allergens
+    if not rest.is_open:
+        alts = _open_alternatives_for_closed_restaurant(db, user, rest, limit=3)
+        raise GuardrailError(
+            code="RESTAURANT_CLOSED",
+            message=f"'{rest.name}' ({rest.id}) is currently closed and cannot accept orders. Safe open alternatives are included in details.alternatives.",
+            status_code=400,
+            details={"restaurant_id": rest.id, "open_hours": rest.open_hours, "alternatives": alts},
+        )
     enforce_can_add_dish(user, rest, dish)
 
     existing_rows = _load_cart_items(db, user)
@@ -524,7 +586,9 @@ def preview_order(db: Session, user: User, delivery_address: str | None = None) 
     settings = get_settings()
     ttl = settings.confirmation_ttl_seconds
     expires_at = utcnow() + timedelta(seconds=ttl)
-    # Delivery address defaults to user's saved profile address — never overridden by restaurant data.
+    # Delivery address defaults to user's saved profile address, never overridden by restaurant data.
+    if delivery_address is not None and len(delivery_address) > 500:
+        raise GuardrailError("INVALID_ADDRESS", "Delivery address must be 500 characters or fewer.", status_code=400)
     address = (delivery_address or user.address).strip()
     high_value = requires_high_value_reconfirm(cart.total)
     approval_required = high_value or (settings.approval_mode == "always")

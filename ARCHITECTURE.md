@@ -1,4 +1,4 @@
-# Twiggy Genie — Architecture
+# Twiggy Genie: Architecture
 
 Twiggy Genie is split into **independently deployable services** connected only by versioned HTTP and MCP contracts, so the Genie web frontend or agent can evolve without ever breaking external MCP clients (Claude Desktop, Cursor, MCP Inspector).
 
@@ -6,8 +6,8 @@ Twiggy Genie is split into **independently deployable services** connected only 
 flowchart LR
     subgraph Clients["Clients (Decoupled)"]
         EXT["External AI Assistants\n(Claude Desktop, Cursor, MCP Inspector)"]
-        WEB["Genie Web App\n(frontend/ — planned React + Vite)"]
-        AGENT["Genie Agent\n(genie/ — planned, talks ONLY to /mcp)"]
+        WEB["Genie Web App\n(frontend/ - planned React + Vite)"]
+        AGENT["Genie Agent\n(genie/ - planned, talks ONLY to /mcp)"]
     end
 
     subgraph Core["Twiggy Core Service (backend/)"]

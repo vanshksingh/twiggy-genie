@@ -227,3 +227,97 @@ class SearchRestaurantsOut(BaseModel):
     total_results: int
     user_city: str
     applied_filters: dict[str, object]
+
+
+# ---------- B3 Group Orders: Separate Host vs Participant (No Money Mode) Schemas ----------
+
+
+class GroupMemberOut(BaseModel):
+    user_id: str
+    user_name: str
+    role: Literal["host", "participant"]
+    status: Literal["active", "removed"]
+    joined_at: str
+
+
+class GroupItemParticipantOut(BaseModel):
+    """Participant view under No Money Mode: ZERO financial fields."""
+
+    id: int
+    user_id: str
+    user_name: str
+    restaurant_id: str
+    dish_id: str
+    dish_name: str
+    quantity: int
+    availability: bool
+
+
+class GroupParticipantSummaryNoMoney(BaseModel):
+    user_id: str
+    name: str
+    items: int
+
+
+class GroupOrderParticipantView(BaseModel):
+    """Returned to participants when hide_prices=True. Strictly omits all money fields."""
+
+    view_mode: Literal["participant_no_money"] = "participant_no_money"
+    invite_code: str
+    share_url: str
+    title: str
+    host_user_id: str
+    restaurant_id: str | None = None
+    restaurant_name: str | None = None
+    hide_prices: bool = True
+    status: str
+    basket_version: int
+    expires_at: str | None = None
+    order_id: str | None = None
+    members: list[GroupMemberOut]
+    items: list[GroupItemParticipantOut]
+    participants: list[GroupParticipantSummaryNoMoney]
+
+
+class GroupItemHostOut(BaseModel):
+    id: int
+    user_id: str
+    user_name: str
+    restaurant_id: str
+    dish_id: str
+    dish_name: str
+    quantity: int
+    availability: bool
+    unit_price: int
+    line_total: int
+
+
+class GroupParticipantSummaryHost(BaseModel):
+    user_id: str
+    name: str
+    items: int
+    subtotal: int
+
+
+class GroupOrderHostView(BaseModel):
+    """Returned to the host (always) and to participants when hide_prices=False."""
+
+    view_mode: Literal["host_full"] = "host_full"
+    invite_code: str
+    share_url: str
+    title: str
+    host_user_id: str
+    restaurant_id: str | None = None
+    restaurant_name: str | None = None
+    hide_prices: bool
+    status: str
+    basket_version: int
+    expires_at: str | None = None
+    order_id: str | None = None
+    members: list[GroupMemberOut]
+    items: list[GroupItemHostOut]
+    participants: list[GroupParticipantSummaryHost]
+    subtotal: int
+    delivery_fee: int
+    total: int
+    requires_high_value_confirm: bool

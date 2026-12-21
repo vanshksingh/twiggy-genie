@@ -410,7 +410,7 @@ def post_normalize_hinglish(payload: dict = Body(...)):
     return normalize_hinglish_query(str(payload.get("text", "")))
 
 
-# ---------- B3: Group Orders via Shared Invite Link ----------
+# ---------- B3: Group Orders (Friend Add Mode + No Money Mode) ----------
 
 
 @app.post("/api/groups", status_code=201)
@@ -419,12 +419,66 @@ def post_create_group(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return extras.create_group_order(db, user, title=str(payload.get("title", "Group Order")))
+    return extras.create_group_order(
+        db,
+        user,
+        title=str(payload.get("title", "Group Order")),
+        hide_prices=bool(payload.get("hide_prices", False)),
+        ttl_minutes=int(payload.get("ttl_minutes", 120)),
+    )
+
+
+@app.post("/api/groups/{invite_code}/join")
+def post_join_group(
+    invite_code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return extras.join_group_order(db, user, invite_code=invite_code)
 
 
 @app.get("/api/groups/{invite_code}")
-def get_group(invite_code: str, db: Session = Depends(get_db)):
-    return extras.get_group_order(db, invite_code)
+def get_group(
+    invite_code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Authenticated group read. Strictly strips all money fields for participants when hide_prices=True."""
+    return extras.get_group_order(db, user, invite_code=invite_code)
+
+
+@app.get("/api/groups/{invite_code}/events")
+async def stream_group_events(
+    invite_code: str,
+    max_events: int = Query(default=20, ge=1, le=60),
+    interval_seconds: float = Query(default=1.5, ge=0.2, le=10.0),
+    user: User = Depends(get_current_user),
+):
+    """Authenticated SSE live group basket updates, filtered server-side per subscriber role and hide_prices."""
+    user_id = user.id
+
+    async def event_gen():
+        last_ver = -1
+        for i in range(max_events):
+            with SessionLocal() as db:
+                u = db.get(User, user_id)
+                if not u:
+                    break
+                try:
+                    data = extras.get_group_order(db, u, invite_code=invite_code)
+                except GuardrailError as exc:
+                    yield f"event: error\ndata: {json.dumps(exc.to_dict())}\n\n"
+                    return
+                ver = int(data.get("basket_version", 1))
+                if ver != last_ver or i == 0:
+                    last_ver = ver
+                    yield f"event: basket\ndata: {json.dumps(data)}\n\n"
+                if data.get("status") in ("ORDERED", "REVOKED", "EXPIRED"):
+                    yield f"event: done\ndata: {json.dumps({'invite_code': data['invite_code'], 'status': data['status']})}\n\n"
+                    return
+            await asyncio.sleep(interval_seconds)
+
+    return StreamingResponse(event_gen(), media_type="text/event-stream")
 
 
 @app.post("/api/groups/{invite_code}/items")
@@ -443,6 +497,23 @@ def post_group_item(
     )
 
 
+@app.patch("/api/groups/{invite_code}/items/{item_id}")
+def patch_group_item(
+    invite_code: str,
+    item_id: int,
+    payload: dict = Body(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return extras.update_group_order_item(
+        db,
+        user,
+        invite_code=invite_code,
+        item_id=item_id,
+        quantity=int(payload.get("quantity", 1)),
+    )
+
+
 @app.delete("/api/groups/{invite_code}/items/{item_id}")
 def delete_group_item(
     invite_code: str,
@@ -451,6 +522,46 @@ def delete_group_item(
     db: Session = Depends(get_db),
 ):
     return extras.remove_group_order_item(db, user, invite_code=invite_code, item_id=item_id)
+
+
+@app.delete("/api/groups/{invite_code}/members/{member_user_id}")
+def delete_group_member(
+    invite_code: str,
+    member_user_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return extras.remove_group_member(db, user, invite_code=invite_code, member_user_id=member_user_id)
+
+
+@app.post("/api/groups/{invite_code}/lock")
+def post_lock_group(invite_code: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return extras.set_group_lock(db, user, invite_code=invite_code, locked=True)
+
+
+@app.post("/api/groups/{invite_code}/unlock")
+def post_unlock_group(invite_code: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return extras.set_group_lock(db, user, invite_code=invite_code, locked=False)
+
+
+@app.post("/api/groups/{invite_code}/revoke")
+def post_revoke_group(invite_code: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return extras.revoke_group_order(db, user, invite_code=invite_code)
+
+
+@app.post("/api/groups/{invite_code}/checkout", status_code=201)
+def post_checkout_group(
+    invite_code: str,
+    payload: dict = Body(default_factory=dict),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return extras.checkout_group_order(
+        db,
+        user,
+        invite_code=invite_code,
+        confirm_high_value=bool(payload.get("confirm_high_value", False)),
+    )
 
 
 # ---------- B4: Time-of-Day & Weather Suggestions ----------

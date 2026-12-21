@@ -76,7 +76,7 @@ def search_restaurants(
     max_spice: int | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Search Twiggy restaurants with filters for city, cuisine, diet, price, rating, spice, allergens, and ETA."""
+    """Search Twiggy restaurants. Always pass typed filters: veg_only/jain_only (bool), exclude_allergens as a JSON list of strings (e.g. ["peanut", "dairy"]), min_spice/max_spice (0-5), max_price (rupees), max_eta_minutes (int). Profile allergies are applied automatically."""
     return _run_tool(
         lambda db, user: commerce.search_restaurants(
             db,
@@ -200,7 +200,7 @@ async def place_order(
                     # Fall back cleanly to structured approval_required response.
                     elicitation_sent = False
 
-                # Even if client reports "accept", NEVER treat elicitation response as approval —
+                # Even if client reports "accept", NEVER treat elicitation response as approval:
                 # independently verify pending_approvals in DB before retrying placement.
                 if elicitation_sent and elicitation_action == "accept":
                     try:

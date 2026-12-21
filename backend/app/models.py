@@ -210,7 +210,7 @@ class Order(Base):
 
 
 class GroupOrder(Base):
-    """Shared group order cart (B3) allowing multiple authenticated users to add items via invite code."""
+    """Shared group order cart (B3) with membership, expiry/revocation, locking, and No Money Mode."""
 
     __tablename__ = "group_orders"
 
@@ -218,10 +218,35 @@ class GroupOrder(Base):
     host_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
     restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"), nullable=True)
     title: Mapped[str] = mapped_column(String(160), nullable=False, default="Group Order")
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="OPEN")  # OPEN | LOCKED | ORDERED
+    hide_prices: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="OPEN")  # OPEN | LOCKED | ORDERED | REVOKED | EXPIRED
+    basket_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    order_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
     items: Mapped[list[GroupOrderItem]] = relationship(back_populates="group", cascade="all, delete-orphan")
+    members: Mapped[list[GroupMember]] = relationship(back_populates="group", cascade="all, delete-orphan")
+
+
+class GroupMember(Base):
+    __tablename__ = "group_members"
+    __table_args__ = (UniqueConstraint("invite_code", "user_id", name="uq_group_member"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    invite_code: Mapped[str] = mapped_column(
+        ForeignKey("group_orders.invite_code", ondelete="CASCADE"), index=True, nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    user_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Friend")
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="participant")  # host | participant
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")  # active | removed
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    group: Mapped[GroupOrder] = relationship(back_populates="members")
 
 
 class GroupOrderItem(Base):
