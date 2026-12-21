@@ -6,8 +6,9 @@ import { getCityMeta } from './CityAvatar';
 import { AllergenChip, DietSegment, SkinnedSelect } from './SkinnedControls';
 
 const SLIDES = [
-  { img: '/assets/genie-lamp.png', title: 'One lamp, real tool calls', caption: 'Watch every menu search and basket step live with full transparency.' },
-  { img: '/assets/twiggy-logo.png', title: 'Diet, allergies & Group Orders', caption: 'Hard-coded safety rules, plus Host Mode for friends.' },
+  { img: '/assets/genie-wave.png', title: 'Meet your food Genie', caption: 'Ask in plain English or Hinglish. Watch every menu search and basket step live.' },
+  { img: '/assets/genie-biryani.png', title: 'Hot picks, zero surprises', caption: 'Smart diet, allergen, and budget guardrails enforced right on the server.' },
+  { img: '/assets/genie-dosa.png', title: 'Fast orders & Group Host Mode', caption: 'Build shared baskets with friends and track every step from kitchen to door.' },
 ];
 
 interface AuthModalProps {

@@ -913,14 +913,12 @@ export default function App() {
                   </div>
                 ) : (
                   <div key={m.id} className="flex items-start gap-3 animate-step-in">
-                    {/* Genie lamp icon moved OUTSIDE as a larger clean assistant avatar */}
-                    <div className="h-10 w-10 rounded-2xl bg-white border border-orange-200/80 shadow-xs flex items-center justify-center shrink-0">
-                      <img
-                        src="/assets/genie-lamp.png"
-                        alt="Genie"
-                        className={`h-8 w-8 object-contain ${m.streaming ? 'animate-lamp-sway' : ''}`}
-                      />
-                    </div>
+                    {/* Goofy Genie mascot directly without a boxed frame */}
+                    <img
+                      src="/assets/genie-wave.png"
+                      alt="Genie"
+                      className={`h-11 w-11 object-contain shrink-0 -mt-0.5 select-none ${m.streaming ? 'animate-lamp-sway' : ''}`}
+                    />
 
                     <div className="flex-1 min-w-0 flex flex-col items-start">
                       <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} elapsedMs={m.elapsedMs} streaming={m.streaming} />
@@ -978,9 +976,9 @@ export default function App() {
               }`}
           >
             <img
-              src="/assets/genie-lamp.png"
-              alt="Twiggy Genie lamp"
-              className="h-36 sm:h-44 object-contain animate-float"
+              src="/assets/genie-wave.png"
+              alt="Twiggy Genie mascot waving with takeout"
+              className="h-44 sm:h-52 object-contain animate-float"
             />
             <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-stone-900 mt-1">
               What are we eating, <span className="text-orange-500">{user.name.split(' ')[0]}</span>?
