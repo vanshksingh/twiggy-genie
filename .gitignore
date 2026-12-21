@@ -35,3 +35,8 @@ build/
 .DS_Store
 .vscode/
 .idea/
+
+# Local hackathon reference files (keep JSON datasets tracked)
+twiggy_genie_v1/Problem Statement.md
+twiggy_genie_v1/dishes.csv
+twiggy_genie_v1/restaurants.csv
