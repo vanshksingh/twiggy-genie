@@ -84,6 +84,15 @@ flowchart LR
 
 ## Trade-offs
 
-- **`APPROVAL_MODE=high_value_only` (default) vs `always`:** Default keeps automated eval harnesses smoothly testing `preview_order` → `place_order(confirmation_id)` on normal orders while requiring approval above `₹2,000`; `always` locks down every transaction for interactive MCP clients.
+- **Why the `confirmation_id` lives in code (not the prompt):** External MCP clients and LLMs are untrusted callers that can hallucinate, replay, or be steered by prompt injections. `preview_order` creates a short-lived server-owned snapshot bound to `user_id`, `cart_version`, `address_version`, SHA-256 `cart_hash`, and `total_paise`; `place_order` revalidates live state and consumes it via an atomic conditional `UPDATE`. Prompt instructions alone cannot guarantee single-use, tamper-proof ordering.
+- **`APPROVAL_MODE=high_value_only` (default) vs `always`:** Default keeps automated eval harnesses smoothly testing `preview_order` -> `place_order(confirmation_id)` on normal orders while requiring approval above `₹2,000`; `always` locks down every transaction for interactive MCP clients.
 - **Deterministic pre-screen during seed:** Zero LLM cost and instant local startup; context-isolated LLM classification (`use_llm=True`) runs selectively only on new/changed `source_hash` descriptions.
 - **SQLite locally / Postgres in prod:** Fast zero-config local dev & tests while staying fully ready for Neon Postgres via `DATABASE_URL`.
+
+## Known Limits
+
+- **Live deployment pending:** Services are tested locally; production hosting requires Neon Postgres (`DATABASE_URL`), a hosted LLM provider for `genie/` (Groq/Gemini/OpenRouter instead of local Ollama), and explicit `CORS_ORIGINS`.
+- **Browser auth & CSRF:** Backend issues `HttpOnly` `twiggy_session` cookies, while the React app also keeps the bearer token in `localStorage` for cross-origin `genie/` calls and **Copy MCP Setup**.
+- **Voice ordering (B1) deferred:** Text-only UI for now; Genie replies are kept short and voice-friendly for easy STT/TTS integration later.
+- **In-memory Genie session state & simulated token streaming:** `genie/` stores per-`(token, conversation_id)` state in memory and chunks completed LLM responses for smooth UI display rather than persisting threads in Postgres or streaming raw provider tokens yet.
+- **Dataset allergen metadata:** Allergen checks rely strictly on dataset labels and cannot guarantee absence of kitchen cross-contamination.

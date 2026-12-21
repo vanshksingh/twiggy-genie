@@ -2,7 +2,7 @@
 
 Order food from any AI assistant over **MCP (Model Context Protocol)**, built for **India AI Open · Round 2 (AI Engineer · Build)**.
 
-> **Branch & Status:** Active development on `dev`. All three decoupled services are built and running locally: **Twiggy Core API & MCP Server (`backend/`, 25 / 25 tests passing)**, **Genie Streaming Agent (`genie/`, zero imports from `backend/`, strict `/mcp` client)**, and **Genie Web App (`frontend/`, React + Vite + TypeScript + Tailwind v4)**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
+> **Branch & Status:** Active development on `dev` (synced to `main` via PRs). All three decoupled services are built and running locally: **Twiggy Core API & MCP Server (`backend/`, 30 / 30 tests passing, typed `outputSchema` on all 8 MCP tools)**, **Genie Streaming Agent (`genie/`, zero imports from `backend/`, strict `/mcp` client)**, and **Genie Web App (`frontend/`, React + Vite + TypeScript + Tailwind v4)**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
 
 ## Overview
 
@@ -36,6 +36,28 @@ Content-Type: application/json
 }
 ```
 Creates a fresh isolated user with that profile and returns `{"token": "...", "user_id": "...", "profile": {...}}` usable as `Authorization: Bearer <token>` on `/mcp` and REST endpoints.
+
+> **Intentional allergen-confirmation rule:** Passing `"allergens"` explicitly (including `"allergens": []`) sets `allergens_confirmed=true`. Omitting `"allergens"` or passing `null` leaves `allergens_confirmed=false` and blocks ordering across MCP, REST, and Group Orders with `ALLERGENS_ONBOARDING_REQUIRED` so missing data is never silently treated as "no allergies."
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+### Connect Claude Desktop / Cursor / MCP Inspector
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "http://127.0.0.1:8000/mcp",
+      "headers": {
+        "Authorization": "Bearer <TOKEN_FROM_EVAL_OR_SIGNUP>"
+      }
+    }
+  }
+}
+```
 
 ### 2. Contract Discovery
 - `GET /health`: liveness check
@@ -113,18 +135,22 @@ curl -s http://127.0.0.1:8001/health && echo ""
 curl -s -o /dev/null -w "frontend: %{http_code}\n" http://127.0.0.1:5173/
 ```
 
-### Run Tests
+### Run Tests (30 / 30 across 6 suites)
 ```bash
 cd backend
-.venv/bin/pytest tests/ -v
+for f in tests/test_audit_fixes.py tests/test_api_and_mcp.py tests/test_adversarial_failures.py tests/test_sanitization_pipeline.py tests/test_extras_and_contract.py tests/test_rogue_agent_and_fuzz.py; do
+  .venv/bin/pytest "$f" -q || exit 1
+done
 ```
 
-### Run M6 Evaluator (25–40 Intents)
+### Run Evaluators
 ```bash
+# 1. Inline MCP contract baseline evaluator (25-40 intents)
 cd backend
-.venv/bin/python scripts/run_evals.py --limit 25 --model qwen2.5:1.5b
-# or with OpenAI-compatible API:
-.venv/bin/python scripts/run_evals.py --limit 40 --provider openai --model gpt-4o-mini --base-url https://api.openai.com/v1
+.venv/bin/python scripts/run_evals.py --limit 25 --model gpt-oss:20b
+
+# 2. Outcome-based evaluator against the live decoupled Genie agent service
+.venv/bin/python scripts/run_genie_eval.py --backend http://127.0.0.1:8000 --genie http://127.0.0.1:8001 --limit 32
 ```
 
 ## Test Logins (Local Seed)
@@ -155,9 +181,9 @@ cd backend
 - [x] **B3** Group orders via shared link (`group_orders`, `group_members`, `/api/groups/*`, server-side No Money Mode with live host toggle, shareable `?group=CODE` link, SSE updates, per-friend guardrails)
 - [x] **B4** Time-of-day / weather suggestions (`GET /api/suggestions`, Open-Meteo, `twiggy://suggestions`)
 
-## Eval Results (M6 Baseline)
+## Eval Results (M6 Inline MCP Baseline, Intents 1-25)
 
-Strict grader: concrete ordering/search intents require ≥1 real MCP tool call (zero-tool replies fail). Full output in [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`), [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`), and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
+Note: these baseline numbers come from `backend/scripts/run_evals.py` (which runs its own inline orchestration loop against `POST /mcp`, not `genie/app/agent.py`). Use `backend/scripts/run_genie_eval.py` to evaluate the live Genie service directly, and treat intents 26-32 as held-out cases when comparing prompt changes. Full outputs: [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`), [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`), and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
 
 | Metric | `qwen2.5:1.5b` (Ollama) | `qwen2.5:3b` (Ollama) | `gpt-oss:20b` (Ollama) |
 | --- | --- | --- | --- |
@@ -174,6 +200,7 @@ Strict grader: concrete ordering/search intents require ≥1 real MCP tool call 
 
 | Date | Tool / Model | Usage |
 | --- | --- | --- |
+| 2026-12-22 | Antigravity | Typed Pydantic `outputSchema` on all 8 MCP tools, audit fixes merged to `main` (PR #5), `README.md` / `ARCHITECTURE.md` / `.env.example` cleanup, 30/30 pytest verification |
 | 2026-12-21 | Antigravity | Architecture planning, repo setup, Commerce API + MCP server, guardrails, sanitization pipeline, adversarial tests, M6 eval harness, G2/G3/B2/B3/B4, RapidFuzz search, decoupled Genie agent (`genie/`), React + Vite UI (`frontend/`) with custom skinned controls, carousels, and elicitation cards, docs |
 | 2026-12-21 | Ollama (`qwen2.5:1.5b`, `qwen2.5:3b`, `gemma4:e4b`, `gpt-oss:20b`) | Local MCP contract testing, persona stress tests, sanitizer fail-closed check, Genie agent verification, and M6 baseline eval runs |
 
