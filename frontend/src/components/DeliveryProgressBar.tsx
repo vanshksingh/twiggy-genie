@@ -68,21 +68,21 @@ export function DeliveryProgressBar({ status, compact = false, showLabels = fals
         {/* Running Genie gliding along the bar */}
         {!compact && (
           <div
-            className="absolute -top-6 z-10 -translate-x-1/2 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="absolute -top-6 z-10 -translate-x-1/2 transition-[left] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
             style={{ left: `${clampedIconPct}%` }}
           >
             <RunningGenieIcon active={!isDelivered} />
           </div>
         )}
 
-        {/* Track + animated shimmer progress fill */}
+        {/* Track + animated white & green shimmer progress fill */}
         <div
-          className={`relative w-full overflow-hidden rounded-full bg-stone-200/90 ${
+          className={`relative w-full overflow-hidden rounded-full bg-white border border-emerald-200/90 shadow-inner ${
             compact ? 'h-1.5' : 'h-2.5'
           }`}
         >
           <div
-            className={`h-full rounded-full transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`h-full rounded-full transition-[width] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isDelivered ? 'bg-emerald-500' : 'tw-progress-shimmer'
             }`}
             style={{ width: `${pct}%` }}
@@ -98,20 +98,20 @@ export function DeliveryProgressBar({ status, compact = false, showLabels = fals
               return (
                 <div key={s} className="flex flex-col items-center gap-1">
                   <div
-                    className={`h-3.5 w-3.5 rounded-full flex items-center justify-center transition-all ${
+                    className={`h-3.5 w-3.5 rounded-full flex items-center justify-center transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       done
                         ? current && !isDelivered
-                          ? 'bg-orange-500 ring-2 ring-orange-200 text-white'
+                          ? 'bg-emerald-500 ring-2 ring-emerald-200 text-white'
                           : 'bg-emerald-500 text-white'
-                        : 'bg-stone-200 text-transparent'
+                        : 'bg-white border border-emerald-200 text-transparent'
                     }`}
                   >
                     {done && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                   </div>
                   {showLabels && (
                     <span
-                      className={`text-[9px] font-bold tracking-tight ${
-                        current ? 'text-orange-700' : done ? 'text-emerald-700' : 'text-stone-400'
+                      className={`text-[9px] font-bold tracking-tight transition-colors duration-500 ${
+                        done ? 'text-emerald-700' : 'text-emerald-600/50'
                       }`}
                     >
                       {STEP_LABELS[s]}

@@ -29,7 +29,7 @@ export function SupportChatModal({ token, order, onClose }: SupportChatModalProp
     {
       id: 'welcome',
       role: 'assistant',
-      content: `Hi! I'm Twiggy Care (demo placeholder helper) for ${order.order_id} from ${order.restaurant_name}. What can I help with?`,
+      content: `Hi! I'm Twiggy Care for ${order.order_id} from ${order.restaurant_name}. What can I help with?`,
     },
   ]);
   const [input, setInput] = useState('');

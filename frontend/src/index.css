@@ -332,9 +332,16 @@ input[type="number"] {
 }
 
 .tw-progress-shimmer {
-  background-image: linear-gradient(90deg, #f97316 0%, #fbbf24 35%, #10b981 70%, #f97316 100%);
-  background-size: 200% 100%;
-  animation: deliveryShimmer 2.8s linear infinite;
+  background-image: linear-gradient(
+    90deg,
+    #10b981 0%,
+    #34d399 28%,
+    #ffffff 50%,
+    #34d399 72%,
+    #10b981 100%
+  );
+  background-size: 220% 100%;
+  animation: deliveryShimmer 3.2s linear infinite;
 }
 
 .tw-genie-run {
