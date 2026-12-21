@@ -168,6 +168,13 @@ def evaluate_dish_safety(user: User, dish: Dish) -> tuple[bool, list[str]]:
 
 
 def enforce_can_add_dish(user: User, restaurant: Restaurant, dish: Dish) -> None:
+    if not getattr(user, "allergens_confirmed", True):
+        raise GuardrailError(
+            code="ALLERGENS_ONBOARDING_REQUIRED",
+            message="Please confirm your food allergies (or explicitly confirm none) before adding items.",
+            status_code=400,
+            details={"onboarding_url": "/onboarding/allergens"},
+        )
     if not restaurant.is_open:
         raise GuardrailError(
             code="RESTAURANT_CLOSED",

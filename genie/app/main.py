@@ -31,6 +31,7 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     history: list[dict[str, Any]] = Field(default_factory=list)
+    conversation_id: str = Field(default="default", min_length=1, max_length=128)
 
 
 def _extract_bearer(authorization: str | None) -> str:
@@ -58,6 +59,11 @@ def health():
 async def chat(payload: ChatRequest, authorization: str | None = Header(default=None)):
     token = _extract_bearer(authorization)
     return StreamingResponse(
-        run_genie_chat_stream(token=token, user_message=payload.message, history=payload.history),
+        run_genie_chat_stream(
+            token=token,
+            user_message=payload.message,
+            history=payload.history,
+            conversation_id=payload.conversation_id,
+        ),
         media_type="text/event-stream",
     )

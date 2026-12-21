@@ -155,23 +155,29 @@ export default function App() {
 
   const refreshAll = async (tok: string) => {
     try {
-      const [me, c, o, p, s] = await Promise.all([
-        apiFetch<UserProfile>('/api/auth/me', {}, tok),
-        apiFetch<Cart>('/api/cart', {}, tok),
-        apiFetch<OrderRecord[]>('/api/orders', {}, tok),
-        apiFetch<PreferenceSummary>('/api/preferences/summary', {}, tok),
-        apiFetch<SuggestionsResponse>('/api/suggestions', {}, tok),
-      ]);
+      const me = await apiFetch<UserProfile>('/api/auth/me', {}, tok);
       setUser(me);
-      setCart(c);
-      setOrders(o);
-      setPrefs(p);
-      setSuggestions(s);
-    } catch {
-      localStorage.removeItem('twiggy_token');
-      setToken(null);
-      setUser(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      // Only invalidate the session on explicit auth failures (401/403), never on transient network errors.
+      if (/\b(401|403|unauthorized|expired|invalid token)\b/i.test(msg)) {
+        localStorage.removeItem('twiggy_token');
+        setToken(null);
+        setUser(null);
+      }
+      return;
     }
+
+    const [cRes, oRes, pRes, sRes] = await Promise.allSettled([
+      apiFetch<Cart>('/api/cart', {}, tok),
+      apiFetch<OrderRecord[]>('/api/orders', {}, tok),
+      apiFetch<PreferenceSummary>('/api/preferences/summary', {}, tok),
+      apiFetch<SuggestionsResponse>('/api/suggestions', {}, tok),
+    ]);
+    if (cRes.status === 'fulfilled') setCart(cRes.value);
+    if (oRes.status === 'fulfilled') setOrders(oRes.value);
+    if (pRes.status === 'fulfilled') setPrefs(pRes.value);
+    if (sRes.status === 'fulfilled') setSuggestions(sRes.value);
   };
 
   useEffect(() => {
@@ -214,10 +220,14 @@ export default function App() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, activeThreadId]);
 
-  const mutateActiveMessages = (updater: (prev: ChatMessage[]) => ChatMessage[], titleHint?: string) => {
+  const mutateThreadMessages = (
+    threadId: string,
+    updater: (prev: ChatMessage[]) => ChatMessage[],
+    titleHint?: string,
+  ) => {
     setThreads((prev) =>
       prev.map((t) => {
-        if (t.id !== activeThread.id) return t;
+        if (t.id !== threadId) return t;
         const nextMsgs = updater(t.messages);
         const nextTitle = t.title === 'New Chat' && titleHint ? titleHint.slice(0, 32) : t.title;
         return { ...t, title: nextTitle, messages: nextMsgs };
@@ -248,75 +258,101 @@ export default function App() {
     setBannerExpandedManual(false);
     setSending(true);
 
+    // Bind every stream callback to the originating thread so switching chats never corrupts another thread.
+    const originThreadId = activeThread.id;
     const userMsg: ChatMessage = { id: `u_${Date.now()}`, role: 'user', content: text };
     const botId = `a_${Date.now()}`;
     const botMsg: ChatMessage = { id: botId, role: 'assistant', content: '', toolCalls: [], streaming: true };
     const history = messages.map((m) => ({ role: m.role, content: m.content }));
     setLiveMsgIds((prev) => ({ ...prev, [botId]: true }));
 
-    mutateActiveMessages((prev) => [...prev, userMsg, botMsg], text);
+    mutateThreadMessages(originThreadId, (prev) => [...prev, userMsg, botMsg], text);
 
-    await streamGenieChat(token, text, history, {
-      onActivity: (item) => {
-        mutateActiveMessages((prev) =>
-          prev.map((m) => (m.id === botId ? { ...m, activity: item as unknown as ActivityUpdate } : m)),
-        );
-      },
-      onToolStart: (item) => {
-        const started = item as unknown as ToolTraceItem;
-        mutateActiveMessages((prev) =>
-          prev.map((m) => (m.id === botId ? { ...m, toolCalls: [...(m.toolCalls || []), started] } : m)),
-        );
-      },
-      onToolCall: (item) => {
-        const finished = item as unknown as ToolTraceItem;
-        mutateActiveMessages((prev) =>
-          prev.map((m) => {
-            if (m.id !== botId) return m;
-            const list = m.toolCalls || [];
-            const idx = finished.call_id ? list.findIndex((t) => t.call_id === finished.call_id) : -1;
-            if (idx >= 0) {
-              const next = [...list];
-              next[idx] = finished;
-              return { ...m, toolCalls: next };
-            }
-            return { ...m, toolCalls: [...list, finished] };
-          }),
-        );
-      },
-      onCards: (item) => {
-        mutateActiveMessages((prev) =>
-          prev.map((m) => (m.id === botId ? { ...m, cards: item as unknown as CardBundle } : m)),
-        );
-      },
-      onElicitation: (item) => {
-        mutateActiveMessages((prev) =>
-          prev.map((m) => (m.id === botId ? { ...m, elicitation: item as unknown as ElicitationPrompt } : m)),
-        );
-      },
-      onToken: (chunk) => {
-        mutateActiveMessages((prev) =>
-          prev.map((m) => (m.id === botId ? { ...m, content: m.content + chunk } : m)),
-        );
-      },
-      onCartSync: async () => {
-        const c = await apiFetch<Cart>('/api/cart', {}, token).catch(() => null);
-        if (c) setCart(c);
-      },
-      onOrderUpdate: async () => {
-        await refreshAll(token);
-        setPreview(null);
-      },
-      onError: (errMsg) => {
-        mutateActiveMessages((prev) =>
-          prev.map((m) => (m.id === botId ? { ...m, content: `Oops: ${errMsg}`, streaming: false } : m)),
-        );
-      },
-      onDone: () => {
-        mutateActiveMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, streaming: false } : m)));
-        setSending(false);
-      },
-    });
+    const ctrl = new AbortController();
+    try {
+      await streamGenieChat(
+        token,
+        text,
+        history,
+        {
+          onActivity: (item) => {
+            mutateThreadMessages(originThreadId, (prev) =>
+              prev.map((m) => (m.id === botId ? { ...m, activity: item as unknown as ActivityUpdate } : m)),
+            );
+          },
+          onToolStart: (item) => {
+            const started = item as unknown as ToolTraceItem;
+            mutateThreadMessages(originThreadId, (prev) =>
+              prev.map((m) => (m.id === botId ? { ...m, toolCalls: [...(m.toolCalls || []), started] } : m)),
+            );
+          },
+          onToolCall: (item) => {
+            const finished = item as unknown as ToolTraceItem;
+            mutateThreadMessages(originThreadId, (prev) =>
+              prev.map((m) => {
+                if (m.id !== botId) return m;
+                const list = m.toolCalls || [];
+                const idx = finished.call_id ? list.findIndex((t) => t.call_id === finished.call_id) : -1;
+                if (idx >= 0) {
+                  const next = [...list];
+                  next[idx] = finished;
+                  return { ...m, toolCalls: next };
+                }
+                return { ...m, toolCalls: [...list, finished] };
+              }),
+            );
+          },
+          onCards: (item) => {
+            mutateThreadMessages(originThreadId, (prev) =>
+              prev.map((m) => (m.id === botId ? { ...m, cards: item as unknown as CardBundle } : m)),
+            );
+          },
+          onElicitation: (item) => {
+            mutateThreadMessages(originThreadId, (prev) =>
+              prev.map((m) => (m.id === botId ? { ...m, elicitation: item as unknown as ElicitationPrompt } : m)),
+            );
+          },
+          onToken: (chunk) => {
+            mutateThreadMessages(originThreadId, (prev) =>
+              prev.map((m) => (m.id === botId ? { ...m, content: m.content + chunk } : m)),
+            );
+          },
+          onCartSync: async () => {
+            const c = await apiFetch<Cart>('/api/cart', {}, token).catch(() => null);
+            if (c) setCart(c);
+          },
+          onOrderUpdate: async () => {
+            await refreshAll(token);
+            setPreview(null);
+          },
+          onError: (errMsg) => {
+            mutateThreadMessages(originThreadId, (prev) =>
+              prev.map((m) => (m.id === botId ? { ...m, content: `Oops: ${errMsg}`, streaming: false } : m)),
+            );
+          },
+          onDone: () => {
+            mutateThreadMessages(originThreadId, (prev) =>
+              prev.map((m) => (m.id === botId ? { ...m, streaming: false } : m)),
+            );
+            setSending(false);
+          },
+        },
+        originThreadId,
+        ctrl.signal,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Connection interrupted';
+      mutateThreadMessages(originThreadId, (prev) =>
+        prev.map((m) =>
+          m.id === botId ? { ...m, content: m.content || `Stream interrupted: ${msg}`, streaming: false } : m,
+        ),
+      );
+    } finally {
+      mutateThreadMessages(originThreadId, (prev) =>
+        prev.map((m) => (m.id === botId && m.streaming ? { ...m, streaming: false } : m)),
+      );
+      setSending(false);
+    }
   };
 
   const updateQty = async (dishId: string, qty: number) => {

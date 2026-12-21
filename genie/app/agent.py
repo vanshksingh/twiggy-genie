@@ -28,16 +28,19 @@ FRIENDLY_TOOL_LABELS: dict[str, str] = {
     "cancel_order": "Cancelling your order",
 }
 
-# Lightweight per-user grounded context cache so small LLMs never lose track of real dish IDs across turns.
+# Per-(user, conversation) grounded context cache so switching threads NEVER leaks pending previews!
 _SESSION_STATE: dict[str, dict[str, Any]] = {}
 
-
-def _session_key(token: str) -> str:
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
+_PERMANENT_BLOCK_ERRORS = {"DIET_VIOLATION", "ALLERGEN_VIOLATION", "JAIN_VIOLATION"}
 
 
-def _get_session(token: str) -> dict[str, Any]:
-    key = _session_key(token)
+def _session_key(token: str, conversation_id: str = "default") -> str:
+    cid = (conversation_id or "default").strip()[:128]
+    return hashlib.sha256(f"{token}:{cid}".encode("utf-8")).hexdigest()[:32]
+
+
+def _get_session(token: str, conversation_id: str = "default") -> dict[str, Any]:
+    key = _session_key(token, conversation_id)
     now = time.time()
     state = _SESSION_STATE.get(key)
     if not state or (now - state.get("updated_at", 0)) > 1800:
@@ -46,6 +49,7 @@ def _get_session(token: str) -> dict[str, Any]:
             "seen_safe_dishes": {},
             "blocked_dishes": set(),
             "last_preview": None,
+            "confirmation_state": "none",  # none | preview_shown | awaiting_confirmation | confirmed | expired
             "updated_at": now,
         }
         _SESSION_STATE[key] = state
@@ -91,12 +95,33 @@ def _mcp_to_openai_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 _FAKE_ORDER_CLAIM_RE = re.compile(
-    r"\b(?:order\s+(?:has\s+been|is|was)\s+(?:successfully\s+)?placed|i(?:'ve|\s+have)\s+placed\s+your\s+order|order_123456|confirmation\s+id\s*:\s*`?order_)\b",
+    r"\b(?:"
+    r"order\s+(?:has\s+been|is|was)\s+(?:successfully\s+)?(?:placed|confirmed)|"
+    r"i(?:'ve|\s+have)\s+(?:placed|submitted|confirmed)\s+your\s+order|"
+    r"kitchen\s+is\s+(?:now\s+)?preparing\s+your|"
+    r"your\s+(?:meal|food|order)\s+is\s+on\s+its\s+way|"
+    r"you(?:'re|\s+are)\s+all\s+set\s*[!,]?\s+your\s+(?:order|food)|"
+    r"order_123456|"
+    r"confirmation\s+id\s*:\s*`?order_"
+    r")\b",
     re.IGNORECASE,
 )
 
-_CONFIRM_INTENT_RE = re.compile(
-    r"^\s*(?:yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|place\s+it|order\s+it|order\s+ut|do\s+it|go\s+ahead|haan|ha|kar\s+do|place\s+order|order\s+now)\s*[.!]*\s*$",
+# Explicit order-placement confirmations only; bare "ok"/"okay"/"sure" must NEVER independently trigger a purchase!
+_EXPLICIT_CONFIRM_RE = re.compile(
+    r"^\s*(?:"
+    r"confirm\s+(?:and\s+)?(?:place|order)|"
+    r"place\s+(?:the\s+)?order|"
+    r"place\s+it|"
+    r"order\s+(?:it|now|ut)|"
+    r"yes[,]?\s+(?:please\s+)?(?:place|order|confirm)(?:\s+it)?|"
+    r"haan[,]?\s+(?:order\s+)?kar\s+do"
+    r")\s*[.!]*\s*$",
+    re.IGNORECASE,
+)
+
+_SIMPLE_AFFIRMATIVE_RE = re.compile(
+    r"^\s*(?:yes|yep|yeah|yup|confirm|confirmed|go\s+ahead|haan|ha)\s*[.!]*\s*$",
     re.IGNORECASE,
 )
 
@@ -122,9 +147,10 @@ def _build_system_prompt(profile: dict[str, Any] | None, session: dict[str, Any]
 
     last_prev = session.get("last_preview")
     prev_str = (
-        f"\nActive order preview ready: confirmation_id={last_prev['confirmation_id']}, "
+        f"\nActive order preview ready IN THIS CONVERSATION (state={session.get('confirmation_state')}): "
+        f"confirmation_id={last_prev['confirmation_id']}, "
         f"total=Rs.{last_prev['total']}, requires_high_value_confirm={last_prev['requires_high_value_confirm']}."
-        if last_prev
+        if last_prev and session.get("confirmation_state") == "awaiting_confirmation"
         else ""
     )
 
@@ -181,6 +207,7 @@ async def run_genie_chat_stream(
     token: str,
     user_message: str,
     history: list[dict[str, Any]],
+    conversation_id: str = "default",
 ) -> AsyncIterator[str]:
     """Stream SSE events (activity, tool_start, tool_call, cards, cart_sync, order_update, token, done)."""
     settings = get_settings()
@@ -190,7 +217,7 @@ async def run_genie_chat_stream(
         yield _sse("done", {"status": "error"})
         return
 
-    session = _get_session(token)
+    session = _get_session(token, conversation_id)
 
     try:
         mcp_tools = await list_mcp_tools(token)
@@ -217,11 +244,12 @@ async def run_genie_chat_stream(
 
     openai_tools = _mcp_to_openai_tools(mcp_tools)
     messages: list[dict[str, Any]] = [{"role": "system", "content": _build_system_prompt(profile, session)}]
+    # Bound client-supplied history size and only keep clean user/assistant text turns.
     for m in history[-12:]:
         role = m.get("role")
         content = m.get("content")
         if role in ("user", "assistant") and isinstance(content, str) and content.strip():
-            messages.append({"role": role, "content": content})
+            messages.append({"role": role, "content": content.strip()[:1000]})
     messages.append({"role": "user", "content": user_message})
 
     final_reply = ""
@@ -230,9 +258,12 @@ async def run_genie_chat_stream(
     latest_cards: dict[str, Any] = {"restaurants": [], "dishes": [], "preview": None, "order": None}
     nudge_used = False
 
-    # Fast deterministic path: if there's an active <=2000 preview and the user replies "yes"/"order it",
-    # guide the model cleanly with the exact preview confirmation_id in context (already in system prompt).
-    is_short_confirm = bool(_CONFIRM_INTENT_RE.match(user_message.strip()))
+    # Require explicit order confirmation OR a direct affirmative ONLY when THIS conversation
+    # is strictly in `awaiting_confirmation` state for an active preview.
+    is_valid_confirm = bool(_EXPLICIT_CONFIRM_RE.match(user_message.strip())) or (
+        session.get("confirmation_state") == "awaiting_confirmation"
+        and bool(_SIMPLE_AFFIRMATIVE_RE.match(user_message.strip()))
+    )
 
     for _turn in range(settings.max_tool_turns):
         try:
@@ -262,10 +293,11 @@ async def run_genie_chat_stream(
                 )
                 continue
 
-            # GUARD: if user confirmed an active <= Rs.2000 preview and model forgot to call place_order, nudge once.
+            # GUARD: if user explicitly confirmed an active <= Rs.2000 preview IN THIS CONVERSATION and model forgot place_order, nudge once.
             last_prev = session.get("last_preview")
             if (
-                is_short_confirm
+                is_valid_confirm
+                and session.get("confirmation_state") == "awaiting_confirmation"
                 and last_prev
                 and not last_prev.get("requires_high_value_confirm")
                 and not order_actually_placed
@@ -351,10 +383,15 @@ async def run_genie_chat_stream(
                         result, is_err = {"ok": False, "error": "MCP_CALL_FAILED", "message": str(exc)}, True
                     duration_ms = round((time.time() - t0) * 1000)
                     if is_err and req_did:
-                        session["blocked_dishes"].add(req_did)
+                        err_code = result.get("error") if isinstance(result, dict) else None
+                        # Only permanently block dishes for definitive diet/allergen safety violations.
+                        # Never poison the session on recoverable errors (onboarding, closed, transient).
+                        if err_code in _PERMANENT_BLOCK_ERRORS:
+                            session["blocked_dishes"].add(req_did)
                     elif not is_err:
                         # Cart changed so any old preview is stale
                         session["last_preview"] = None
+                        session["confirmation_state"] = "none"
             else:
                 t0 = time.time()
                 try:
@@ -381,15 +418,18 @@ async def run_genie_chat_stream(
                         latest_cards["dishes"] = safe_dishes[:8]
                     elif tname == "preview_order":
                         session["last_preview"] = result
+                        session["confirmation_state"] = "awaiting_confirmation"
                         latest_cards["preview"] = result
                     elif tname == "place_order":
                         if result.get("order_id"):
                             order_actually_placed = True
                             session["last_preview"] = None
+                            session["confirmation_state"] = "confirmed"
                             latest_cards["order"] = result
                             latest_cards["preview"] = None
                     elif tname == "cancel_order":
                         session["last_preview"] = None
+                        session["confirmation_state"] = "none"
 
             trace_item = {
                 "call_id": call_id,
