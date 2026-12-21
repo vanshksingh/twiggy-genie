@@ -1,0 +1,495 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --tw-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --tw-ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: #fafaf9;
+  color: #1c1917;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d6d3d1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a8a29e;
+}
+
+/* Remove ugly browser number spinners on skinned inputs */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Blend pure-white generated cartoon PNGs cleanly onto light surfaces */
+.mix-blend-card {
+  mix-blend-mode: multiply;
+}
+
+/* --- GPU-composited Keyframes (transform & opacity only) --- */
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bubblePop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.95);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gentleFloat {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+
+  50% {
+    transform: translate3d(0, -7px, 0) rotate(1.2deg);
+  }
+}
+
+@keyframes lampPulse {
+
+  0%,
+  100% {
+    transform: scale(1) rotate(-2deg);
+    filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.25));
+  }
+
+  50% {
+    transform: scale(1.06) rotate(2deg);
+    filter: drop-shadow(0 0 14px rgba(249, 115, 22, 0.55));
+  }
+}
+
+@keyframes lampSway {
+
+  0%,
+  100% {
+    transform: rotate(-8deg) scale(1);
+    filter: drop-shadow(0 0 4px rgba(249, 115, 22, 0.25));
+  }
+
+  30% {
+    transform: rotate(10deg) scale(1.08);
+    filter: drop-shadow(0 0 10px rgba(249, 115, 22, 0.5));
+  }
+
+  60% {
+    transform: rotate(-5deg) scale(1.04);
+  }
+}
+
+.animate-lamp-sway {
+  animation: lampSway 2.1s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes slideZoom {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translate3d(0, 8px, 0);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes blinkCaret {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdropOut {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+}
+
+@keyframes drawerIn {
+  from {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0.85;
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes drawerOut {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0.8;
+  }
+}
+
+@keyframes dropdownIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes chipPop {
+  0% {
+    transform: scale(1);
+  }
+
+  40% {
+    transform: scale(0.92);
+  }
+
+  75% {
+    transform: scale(1.05);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* --- Utility Animation Classes --- */
+.animate-step-in {
+  animation: fadeSlideIn 260ms var(--tw-ease-spring) both;
+}
+
+.animate-bubble-pop {
+  animation: bubblePop 240ms var(--tw-ease-spring) both;
+}
+
+.animate-float {
+  animation: gentleFloat 4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-lamp {
+  animation: lampPulse 1.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-slide-zoom {
+  animation: slideZoom 460ms var(--tw-ease-spring) both;
+}
+
+.animate-backdrop-in {
+  animation: backdropIn 220ms ease-out both;
+}
+
+.animate-backdrop-out {
+  animation: backdropOut 180ms ease-in both;
+}
+
+.animate-modal-in {
+  animation: modalIn 280ms var(--tw-ease-spring) both;
+  will-change: transform, opacity;
+}
+
+.animate-modal-out {
+  animation: modalOut 180ms ease-in both;
+  will-change: transform, opacity;
+}
+
+.animate-drawer-in {
+  animation: drawerIn 300ms var(--tw-ease-snappy) both;
+  will-change: transform, opacity;
+}
+
+.animate-drawer-out {
+  animation: drawerOut 200ms ease-in both;
+  will-change: transform, opacity;
+}
+
+.animate-dropdown-in {
+  transform-origin: top center;
+  animation: dropdownIn 180ms var(--tw-ease-spring) both;
+}
+
+.animate-chip-pop {
+  animation: chipPop 220ms var(--tw-ease-spring);
+}
+
+/* Smooth CSS grid-row accordion (zero JS height measurement) */
+.tw-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 260ms var(--tw-ease-spring), opacity 200ms ease;
+}
+
+.tw-accordion[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.tw-accordion>div {
+  overflow: hidden;
+}
+
+/* --- Custom Skinned Surface & Control Primitives --- */
+.tw-input {
+  width: 100%;
+  border-radius: 0.9rem;
+  border: 1.5px solid #e7e5e4;
+  background: linear-gradient(180deg, #ffffff 0%, #fafaf9 100%);
+  color: #1c1917;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: border-color 180ms var(--tw-ease-spring), box-shadow 180ms var(--tw-ease-spring), background 180ms ease, transform 160ms var(--tw-ease-spring);
+}
+
+.tw-input:hover:not(:focus):not(:disabled) {
+  border-color: #d6d3d1;
+  background: #ffffff;
+}
+
+.tw-input:focus {
+  outline: none;
+  border-color: #f97316;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.14), 0 4px 12px rgba(249, 115, 22, 0.08);
+}
+
+.tw-press {
+  transition: transform 150ms var(--tw-ease-spring), box-shadow 180ms var(--tw-ease-spring), background-color 180ms ease, border-color 180ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+.tw-press:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.tw-btn-primary {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 160ms var(--tw-ease-spring), box-shadow 200ms var(--tw-ease-spring), filter 180ms ease, opacity 160ms ease;
+}
+
+.tw-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow: 0 6px 20px rgba(234, 88, 12, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transform: translate3d(0, -1px, 0);
+}
+
+.tw-btn-primary:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.97);
+}
+
+.tw-card-hover {
+  transition: transform 220ms var(--tw-ease-spring), box-shadow 220ms var(--tw-ease-spring), border-color 200ms ease;
+}
+
+.tw-card-hover:hover {
+  transform: translate3d(0, -2px, 0);
+  box-shadow: 0 10px 24px rgba(28, 25, 23, 0.08);
+}
+
+.typing-caret::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 14px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: #f97316;
+  animation: blinkCaret 0.9s step-end infinite;
+}
+
+@keyframes statusPushIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-status-push {
+  animation: statusPushIn 280ms var(--tw-ease-spring) both;
+  will-change: transform, opacity;
+}
+
+@keyframes carouselPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.91);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-carousel-pop {
+  animation: carouselPop 380ms var(--tw-ease-spring) both;
+  will-change: transform, opacity;
+}
+
+@keyframes driftBlobA {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate3d(4vw, 3vh, 0) scale(1.08);
+  }
+}
+
+@keyframes driftBlobB {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+
+  50% {
+    transform: translate3d(-4vw, -3vh, 0) scale(0.96);
+  }
+}
+
+@keyframes driftBlobC {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate3d(3vw, -4vh, 0) scale(1.06);
+  }
+}
+
+.tw-ambient-a {
+  animation: driftBlobA 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tw-ambient-b {
+  animation: driftBlobB 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tw-ambient-c {
+  animation: driftBlobC 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -2,22 +2,23 @@
 
 Order food from any AI assistant over **MCP (Model Context Protocol)**, built for **India AI Open · Round 2 (AI Engineer · Build)**.
 
-> **Branch & Status:** Active development on `dev`. The standalone **Twiggy Core API & MCP Server (`backend/`)** (including guardrails, ingestion-time sanitization, native URL-mode elicitation, M6 eval harness, G2/G3, B2/B3/B4, and RapidFuzz search) is built and passing **21 / 21** tests locally. Next up: `genie/` (chat agent) and `frontend/` (React + Vite UI). See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
+> **Branch & Status:** Active development on `dev`. All three decoupled services are built and running locally: **Twiggy Core API & MCP Server (`backend/`, 25 / 25 tests passing)**, **Genie Streaming Agent (`genie/`, zero imports from `backend/`, strict `/mcp` client)**, and **Genie Web App (`frontend/`, React + Vite + TypeScript + Tailwind v4)**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
 
 ## Overview
 
-1. **Twiggy Core Service (`backend/`)**: FastAPI Commerce API + remote **Streamable HTTP** MCP server at `/mcp` (`stateless_http=True`, `json_response=True`), seeded from `twiggy_genie_v1/` (`R001`–`R120`, `D0001`–`D3000`).
-2. **Genie Agent (`genie/`, next)**: Multi-turn ordering agent talking **strictly** over `POST /mcp`.
-3. **Genie Web App (`frontend/`, next)**: React + Vite + TypeScript UI with streaming replies, visible tool-call trace, live cart, SSE order tracking, and voice ordering (**B1**).
+1. **Twiggy Core Service (`backend/`)**: FastAPI Commerce API + remote **Streamable HTTP** MCP server at `/mcp` (`stateless_http=True`, `json_response=True`), seeded from `twiggy_genie_v1/` (`R001`-`R120`, `D0001`-`D3000`).
+2. **Genie Agent (`genie/`)**: Decoupled FastAPI streaming agent talking **strictly** over `POST /mcp` and `GET /api/auth/me` (supports Ollama and OpenAI-compatible providers).
+3. **Genie Web App (`frontend/`)**: React + Vite + TypeScript UI with custom skinned controls, streaming replies, live readable tool-call trace, per-tool typewriter status, inline rich cards with Netflix-style scroll buttons and edge fades, inline MCP elicitation cards, collapsible sidebar, Group Order drawer with No Money Mode, and SSE order tracking.
 
 ## Tech Stack
 
 | Layer | Choice |
 | --- | --- |
 | Backend & MCP | Python 3.12 · FastAPI · Official MCP SDK (`mcp 2.4.0`, Streamable HTTP) |
+| Genie Agent | Python 3.12 · FastAPI SSE · Ollama (`gemma4:e4b` tested) / OpenAI-compatible APIs |
 | Search & NLU | RapidFuzz (`partial_ratio` + dish-level matching) · Deterministic Hinglish fallback (`hinglish.py`) |
 | Database | SQLite (local development) · Neon Postgres (production via `DATABASE_URL`) |
-| Frontend (planned) | React · Vite · TypeScript · Tailwind CSS · Lucide Icons · Framer Motion |
+| Frontend | React · Vite · TypeScript · Tailwind CSS v4 · Lucide Icons (custom CSS GPU-composited animations) |
 | Hosting (planned) | Vercel (frontend + backend) / Docker (`backend/Dockerfile`) |
 
 ## Required Contract
@@ -61,29 +62,61 @@ Streamable HTTP, per-user bearer auth (no `307` redirects on exact `/mcp`), `ser
 - **G2 Preference memory:** `GET /api/preferences/summary`
 - **G3 Live SSE tracking:** `GET /api/orders/{order_id}/events` (`text/event-stream`)
 - **B2 Hinglish normalizer:** `POST /api/nlu/normalize-hinglish`
-- **B3 Group orders:** `POST /api/groups`, `GET /api/groups/{code}`, `POST /api/groups/{code}/items`, `DELETE /api/groups/{code}/items/{id}`
+- **B3 Group orders & Host Mode:** `POST /api/groups`, `POST /api/groups/{code}/join`, `GET /api/groups/{code}` (authenticated, role-filtered), `PATCH /api/groups/{code}` (host live toggle for `hide_prices`), `GET /api/groups/{code}/events` (SSE), `POST/PATCH/DELETE /api/groups/{code}/items[/{id}]`, `DELETE /api/groups/{code}/members/{user_id}`, `POST /api/groups/{code}/lock|unlock|revoke|checkout`
 - **B4 Time/weather suggestions:** `GET /api/suggestions?city=...`
 
 ## Local Setup
 
+Run the three decoupled services in separate terminals:
+
 ```bash
+# 1. Core API & MCP Server (port 8000)
 cd backend
 cp .env.example .env   # optional: SQLite defaults work out of the box
 uv venv && uv pip install -e ".[dev]"
 .venv/bin/uvicorn app.main:app --reload --port 8000
-```
-- API Docs: `http://localhost:8000/docs`
-- MCP Endpoint: `http://localhost:8000/mcp`
 
-See [backend/.env.example](backend/.env.example) for all environment variables (`DATABASE_URL`, `SECRET_KEY`, `APPROVAL_MODE`, `PUBLIC_BASE_URL`, `CORS_ORIGINS`, `CONFIRMATION_TTL_SECONDS`, `HIGH_VALUE_ORDER_THRESHOLD`, `ORDER_STEP_SECONDS`).
+# 2. Genie Agent (port 8001, talks strictly over HTTP /mcp)
+cd genie
+cp .env.example .env
+uv venv && uv pip install -e .
+LLM_PROVIDER=ollama LLM_MODEL=gemma4:e4b TWIGGY_BACKEND_URL=http://127.0.0.1:8000 .venv/bin/uvicorn app.main:app --port 8001
+
+# 3. Genie Web App (port 5173)
+cd frontend
+npm install
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+- Web App: `http://127.0.0.1:5173`
+- API Docs: `http://127.0.0.1:8000/docs`
+- MCP Endpoint: `http://127.0.0.1:8000/mcp`
+- Genie Agent Health: `http://127.0.0.1:8001/health`
+
+See [backend/.env.example](backend/.env.example), [genie/.env.example](genie/.env.example), and [frontend/.env.example](frontend/.env.example) for all environment variables.
+
+### Start All Servers (Already Installed)
+```bash
+# Terminal 1: Core API & MCP Server (port 8000)
+cd backend && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# Terminal 2: Genie Agent (port 8001)
+cd genie && LLM_PROVIDER=ollama LLM_MODEL=gemma4:e4b TWIGGY_BACKEND_URL=http://127.0.0.1:8000 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001
+
+# Terminal 3: React + Vite Frontend (port 5173)
+cd frontend && npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+### Quick Health Check
+```bash
+curl -s http://127.0.0.1:8000/health && echo ""
+curl -s http://127.0.0.1:8001/health && echo ""
+curl -s -o /dev/null -w "frontend: %{http_code}\n" http://127.0.0.1:5173/
+```
 
 ### Run Tests
 ```bash
 cd backend
-.venv/bin/pytest tests/test_api_and_mcp.py -v
-.venv/bin/pytest tests/test_adversarial_failures.py -v
-.venv/bin/pytest tests/test_sanitization_pipeline.py -v
-.venv/bin/pytest tests/test_extras_and_contract.py -v
+.venv/bin/pytest tests/ -v
 ```
 
 ### Run M6 Evaluator (25–40 Intents)
@@ -104,45 +137,45 @@ cd backend
 ## Feature Status
 
 ### Mandatory
-- [x] **M1** Auth & profile (PBKDF2, hashed tokens + HttpOnly cookie, per-user isolation, `POST /api/eval/token`)
-- [x] **M2** Commerce API (filters, RapidFuzz + dish-level search, ETA, menus, carts, lifecycle simulator, closed-restaurant blocking)
-- [x] **M3** MCP server (`/mcp`, exact 8 tools, `serverInfo.version: "1.0.0"`, `isError: true`, atomic `confirmation_id`, native `ctx.elicit_url(...)`)
-- [ ] **M4** Genie agent (multi-turn edits, clarifying questions, preview + confirmation before ordering)
+- [x] **M1** Auth & profile (PBKDF2, hashed tokens + HttpOnly cookie, per-user isolation, `POST /api/eval/token`, `allergens_confirmed` onboarding)
+- [x] **M2** Commerce API (filters, RapidFuzz + dish-level search, ETA, menus, carts, lifecycle simulator, closed-restaurant blocking with alternatives)
+- [x] **M3** MCP server (`/mcp`, exact 8 tools, `serverInfo.version: "1.0.0"`, `isError: true`, atomic `confirmation_id`, native `ctx.elicit_url(...)` + `ctx.elicit(...)`)
+- [x] **M4** Genie agent (`genie/`, cross-turn grounded IDs, fake-order claim guard, preview + single-step confirmation, inline MCP elicitation)
 - [x] **M5** Hard-coded guardrails (allergens, diet matrix, `> ₹2,000` re-confirm/approval, `address_version`/`cart_version`, ingestion-time sanitization pipeline)
-- [ ] **M6** Evals: harness complete (`backend/scripts/run_evals.py`); awaiting final run with production/stronger model
+- [x] **M6** Evals: verified 25/25 (100.0%, 0 violations) on `gpt-oss:20b` via [backend/scripts/run_evals.py](backend/scripts/run_evals.py); results in [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json)
 
 ### Good to Have
-- [ ] **G1** Streaming replies with readable tool-call trace
-- [x] **G2** Preference memory from past orders (`GET /api/preferences/summary`, `twiggy://preferences`)
-- [x] **G3** Live order tracking via SSE (`GET /api/orders/{id}/events`)
+- [x] **G1** Streaming replies with readable tool-call trace, live per-tool typewriter status, rich Markdown formatting, and expandable raw JSON args/results
+- [x] **G2** Preference memory from past orders (`GET /api/preferences/summary`, `twiggy://preferences`, exponential time decay)
+- [x] **G3** Live order tracking via SSE (`GET /api/orders/{id}/events`, floating auto-minimizing order pill)
 
 ### Bonus
-- [ ] **B1** Voice ordering (speech in and out, planned in `frontend/`)
+- [ ] **B1** Voice ordering (speech in and out, planned later in `frontend/`)
 - [x] **B2** Hinglish support (`app/hinglish.py`, `POST /api/nlu/normalize-hinglish`, search safety-net fallback)
-- [x] **B3** Group orders via shared link (`group_orders`, `/api/groups/*`, per-friend guardrails)
+- [x] **B3** Group orders via shared link (`group_orders`, `group_members`, `/api/groups/*`, server-side No Money Mode with live host toggle, shareable `?group=CODE` link, SSE updates, per-friend guardrails)
 - [x] **B4** Time-of-day / weather suggestions (`GET /api/suggestions`, Open-Meteo, `twiggy://suggestions`)
 
 ## Eval Results (M6 Baseline)
 
-Strict grader: concrete ordering/search intents require ≥1 real MCP tool call (zero-tool replies fail). Full output in [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`) and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
+Strict grader: concrete ordering/search intents require ≥1 real MCP tool call (zero-tool replies fail). Full output in [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`), [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`), and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
 
-| Metric | `qwen2.5:1.5b` (Ollama) | `qwen2.5:3b` (Ollama) |
-| --- | --- | --- |
-| Intents evaluated | 25 | 25 |
-| Task success rate | 40.0% (10/25) | **96.0% (24/25)** |
-| Constraint violations | **0** | **0** |
-| Avg tool calls | 0.0 | **1.0** |
-| Avg latency | 0.71s | 6.49s |
-| Estimated cost | $0.00000 | $0.00000 |
+| Metric | `qwen2.5:1.5b` (Ollama) | `qwen2.5:3b` (Ollama) | `gpt-oss:20b` (Ollama) |
+| --- | --- | --- | --- |
+| Intents evaluated | 25 | 25 | 25 |
+| Task success rate | 40.0% (10/25) | 96.0% (24/25) | **100.0% (25/25)** |
+| Constraint violations | **0** | **0** | **0** |
+| Avg tool calls | 0.0 | 1.0 | **1.28** |
+| Avg latency | 0.71s | 6.49s | 18.79s |
+| Estimated cost | $0.00000 | $0.00000 | $0.00000 |
 
-*(Only failure on `qwen2.5:3b`: intent #25 `"make it two"` called `view_cart` without asking a clarifying question.)*
+*(All 5 initial `gpt-oss:20b` misses passed after tightening the single-restaurant ReAct system prompt and raising Ollama timeout from 120s to 240s; 0 violations across all runs.)*
 
 ## AI Usage Log
 
 | Date | Tool / Model | Usage |
 | --- | --- | --- |
-| 2026-12-21 | Antigravity | Architecture planning, repo setup, Commerce API + MCP server, guardrails, sanitization pipeline, adversarial tests, M6 eval harness, G2/G3/B2/B3/B4, RapidFuzz search, docs |
-| 2026-12-21 | Ollama (`qwen2.5:1.5b`, `gpt-oss:20b`) | Local MCP contract testing, sanitizer fail-closed check, and M6 baseline eval run |
+| 2026-12-21 | Antigravity | Architecture planning, repo setup, Commerce API + MCP server, guardrails, sanitization pipeline, adversarial tests, M6 eval harness, G2/G3/B2/B3/B4, RapidFuzz search, decoupled Genie agent (`genie/`), React + Vite UI (`frontend/`) with custom skinned controls, carousels, and elicitation cards, docs |
+| 2026-12-21 | Ollama (`qwen2.5:1.5b`, `qwen2.5:3b`, `gemma4:e4b`, `gpt-oss:20b`) | Local MCP contract testing, persona stress tests, sanitizer fail-closed check, Genie agent verification, and M6 baseline eval runs |
 
 ## License
 

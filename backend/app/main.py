@@ -537,6 +537,18 @@ def delete_group_member(
     return extras.remove_group_member(db, user, invite_code=invite_code, member_user_id=member_user_id)
 
 
+@app.patch("/api/groups/{invite_code}")
+def patch_group_settings(
+    invite_code: str,
+    payload: dict = Body(default_factory=dict),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    hide_prices = bool(payload["hide_prices"]) if "hide_prices" in payload and payload["hide_prices"] is not None else None
+    title = str(payload["title"]) if "title" in payload and payload["title"] is not None else None
+    return extras.update_group_settings(db, user, invite_code=invite_code, hide_prices=hide_prices, title=title)
+
+
 @app.post("/api/groups/{invite_code}/lock")
 def post_lock_group(invite_code: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return extras.set_group_lock(db, user, invite_code=invite_code, locked=True)
