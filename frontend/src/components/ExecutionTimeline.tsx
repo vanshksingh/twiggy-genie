@@ -113,15 +113,22 @@ function TraceStep({ item, index, isLast }: { item: ToolTraceItem; index: number
 interface ExecutionTimelineProps {
   activity?: ActivityUpdate | null;
   toolCalls: ToolTraceItem[];
+  elapsedMs?: number;
   streaming?: boolean;
 }
 
-export function ExecutionTimeline({ activity, toolCalls, streaming }: ExecutionTimelineProps) {
+function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.max(1, Math.round(ms))}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+export function ExecutionTimeline({ activity, toolCalls, elapsedMs, streaming }: ExecutionTimelineProps) {
   const [traceOpen, setTraceOpen] = useState(false);
   const runningTool = [...toolCalls].reverse().find((t) => t.status === 'running');
   const hasRunning = Boolean(streaming || runningTool);
   const hasTools = toolCalls.length > 0;
-  const totalMs = toolCalls.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
+  const toolMs = toolCalls.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
+  const displayMs = elapsedMs && elapsedMs > 0 ? elapsedMs : toolMs;
 
   if (!hasRunning && !hasTools && !activity) return null;
 
@@ -145,8 +152,8 @@ export function ExecutionTimeline({ activity, toolCalls, streaming }: ExecutionT
           ) : (
             <span className="font-semibold text-stone-500 group-hover:text-stone-800 transition-colors animate-status-push">
               {hasTools
-                ? `Done in ${toolCalls.length} step${toolCalls.length === 1 ? '' : 's'}${totalMs > 0 ? ` · ${(totalMs / 1000).toFixed(1)}s` : ''}`
-                : 'Answered directly'}
+                ? `Done in ${toolCalls.length} step${toolCalls.length === 1 ? '' : 's'}${displayMs > 0 ? ` · ${formatDuration(displayMs)}` : ''}`
+                : `Answered directly${displayMs > 0 ? ` · ${formatDuration(displayMs)}` : ''}`}
             </span>
           )}
           {hasTools && (
@@ -163,6 +170,18 @@ export function ExecutionTimeline({ activity, toolCalls, streaming }: ExecutionT
       <div className="tw-accordion" data-open={traceOpen && hasTools}>
         <div>
           <div className="mt-1.5 pl-2.5 border-l-2 border-stone-200/90 space-y-0.5 pt-1 pb-1">
+            {activity?.detail && (
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200/80 bg-stone-50/90 px-2.5 py-1.5 text-[11px] text-stone-600">
+                <span>
+                  <span className="font-semibold text-stone-800">Profile context:</span> {activity.detail}
+                </span>
+                {toolMs > 0 && (
+                  <span className="text-[10px] font-mono text-stone-500">
+                    MCP tools: {formatDuration(toolMs)}
+                  </span>
+                )}
+              </div>
+            )}
             {toolCalls.map((tc, i) => (
               <TraceStep key={tc.call_id || `${tc.tool}_${i}`} item={tc} index={i} isLast={i === toolCalls.length - 1} />
             ))}

@@ -427,6 +427,7 @@ async def run_genie_chat_stream(
     conversation_id: str = "default",
 ) -> AsyncIterator[str]:
     """Stream SSE events (activity, tool_start, tool_call, cards, cart_sync, order_update, token, done)."""
+    turn_started_at = time.time()
     settings = get_settings()
     profile = await fetch_user_profile(token)
     if not profile:
@@ -936,7 +937,8 @@ async def run_genie_chat_stream(
             chunk += " "
         yield _sse("token", {"text": chunk})
 
-    yield _sse("done", {"status": "ok", "reply": final_reply, "tool_calls": len(tool_trace)})
+    elapsed_ms = round((time.time() - turn_started_at) * 1000)
+    yield _sse("done", {"status": "ok", "reply": final_reply, "tool_calls": len(tool_trace), "elapsed_ms": elapsed_ms})
 
 
 def _summarize_tool_result(tool_name: str, result: Any, is_err: bool) -> str:

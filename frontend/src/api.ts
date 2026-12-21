@@ -43,7 +43,7 @@ export interface StreamCallbacks {
   onCartSync: () => void;
   onOrderUpdate: (order: Record<string, unknown>) => void;
   onError: (message: string) => void;
-  onDone: () => void;
+  onDone: (elapsedMs?: number) => void;
 }
 
 export async function streamGenieChat(
@@ -105,7 +105,7 @@ export async function streamGenieChat(
       else if (event === 'cart_sync') cb.onCartSync();
       else if (event === 'order_update') cb.onOrderUpdate(parsed);
       else if (event === 'error') cb.onError(String(parsed.message || 'Error'));
-      else if (event === 'done') cb.onDone();
+      else if (event === 'done') cb.onDone(typeof parsed.elapsed_ms === 'number' ? parsed.elapsed_ms : undefined);
     }
   }
 }

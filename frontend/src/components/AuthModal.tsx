@@ -238,22 +238,30 @@ export function AuthModal({ onAuthenticated }: AuthModalProps) {
             <p className="text-[11px] uppercase tracking-wider font-bold text-stone-500 mb-2 flex items-center gap-1">
               <Sparkles className="h-3 w-3 text-orange-500" /> Instant Demo Accounts
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => demoLogin('demo.veg@twiggy.local')}
-                className="rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-400 hover:bg-orange-50/50 px-3 py-2 text-left transition"
+                className="rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-400 hover:bg-orange-50/50 px-2.5 py-2 text-left transition cursor-pointer"
               >
                 <div className="text-xs font-bold text-stone-900">Aarav (Veg)</div>
-                <div className="text-[11px] text-stone-500">BLR · No peanut</div>
+                <div className="text-[10px] text-stone-500">BLR · No peanut</div>
               </button>
               <button
                 type="button"
                 onClick={() => demoLogin('demo.jain@twiggy.local')}
-                className="rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-400 hover:bg-orange-50/50 px-3 py-2 text-left transition"
+                className="rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-400 hover:bg-orange-50/50 px-2.5 py-2 text-left transition cursor-pointer"
               >
                 <div className="text-xs font-bold text-stone-900">Diya (Jain)</div>
-                <div className="text-[11px] text-stone-500">MUM · No gluten</div>
+                <div className="text-[10px] text-stone-500">MUM · No gluten</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => demoLogin('demo.nonveg@twiggy.local')}
+                className="rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-400 hover:bg-orange-50/50 px-2.5 py-2 text-left transition cursor-pointer"
+              >
+                <div className="text-xs font-bold text-stone-900">Kabir (Non-Veg)</div>
+                <div className="text-[10px] text-stone-500">HYD · No shellfish</div>
               </button>
             </div>
           </div>
