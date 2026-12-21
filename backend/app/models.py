@@ -207,3 +207,37 @@ class Order(Base):
     manual_stage_offset: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     restaurant: Mapped[Restaurant] = relationship()
+
+
+class GroupOrder(Base):
+    """Shared group order cart (B3) allowing multiple authenticated users to add items via invite code."""
+
+    __tablename__ = "group_orders"
+
+    invite_code: Mapped[str] = mapped_column(String(24), primary_key=True)  # GRP-...
+    host_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(160), nullable=False, default="Group Order")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="OPEN")  # OPEN | LOCKED | ORDERED
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    items: Mapped[list[GroupOrderItem]] = relationship(back_populates="group", cascade="all, delete-orphan")
+
+
+class GroupOrderItem(Base):
+    __tablename__ = "group_order_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    invite_code: Mapped[str] = mapped_column(
+        ForeignKey("group_orders.invite_code", ondelete="CASCADE"), index=True, nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    user_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Friend")
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"), nullable=False)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    unit_price: Mapped[int] = mapped_column(Integer, nullable=False)
+    dish_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    group: Mapped[GroupOrder] = relationship(back_populates="items")

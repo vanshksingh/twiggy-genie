@@ -244,6 +244,35 @@ def cancel_order(order_id: str) -> dict[str, Any]:
     return _run_tool(lambda db, user: commerce.cancel_order(db, user, order_id=order_id))
 
 
+# ---------- Bonus Read-Only MCP Resources (keeps tools/list strictly at the exact 8 required tools) ----------
+
+
+@mcp.resource("twiggy://preferences")
+def resource_preferences() -> str:
+    """G2: Personalized ordering preference memory derived from the authenticated user's past orders."""
+    from app import extras
+
+    with SessionLocal() as db:
+        try:
+            user = _get_mcp_user(db)
+            return json.dumps(extras.get_preference_summary(db, user))
+        except GuardrailError as exc:
+            return json.dumps({"ok": False, **exc.to_dict()})
+
+
+@mcp.resource("twiggy://suggestions")
+def resource_suggestions() -> str:
+    """B4: Time-of-day and live weather food suggestions safe for the authenticated user's diet & allergies."""
+    from app import extras
+
+    with SessionLocal() as db:
+        try:
+            user = _get_mcp_user(db)
+            return json.dumps(extras.get_contextual_suggestions(db, user))
+        except GuardrailError as exc:
+            return json.dumps({"ok": False, **exc.to_dict()})
+
+
 class MCPBearerAuthMiddleware:
     """ASGI middleware enforcing per-user Authorization: Bearer <token> on /mcp requests."""
 
