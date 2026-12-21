@@ -7,11 +7,13 @@ from typing import Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent
+from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
 from app import commerce
+from app.config import get_settings
 from app.db import SessionLocal
-from app.guardrails import GuardrailError
+from app.guardrails import GuardrailError, normalize_allergens
 from app.models import User
 from app.security import extract_bearer_token, resolve_user_from_token
 
@@ -48,7 +50,7 @@ def _error_result(payload: dict[str, Any]) -> CallToolResult:
     )
 
 
-def _run_tool(fn) -> dict[str, Any] | CallToolResult:
+def _run_tool(fn) -> dict[str, Any]:
     with SessionLocal() as db:
         try:
             user = _get_mcp_user(db)
@@ -128,16 +130,68 @@ def get_menu(
     )
 
 
+class AllergenOnboardingForm(BaseModel):
+    allergens_csv: str = Field(
+        default="",
+        description="Comma-separated food allergens (e.g. peanut, dairy, gluten, soy, shellfish, tree_nut, egg), or leave blank for none.",
+    )
+    confirm_no_allergies: bool = Field(
+        default=False,
+        description="Set true if you have no food allergies.",
+    )
+
+
 @mcp.tool()
-def add_to_cart(
+async def add_to_cart(
     dish_id: str,
     quantity: int = 1,
     notes: str | None = None,
+    ctx: Context | None = None,
 ) -> dict[str, Any]:
-    """Add a dish (e.g. D0001) to the authenticated user's cart. Enforces diet, allergen, and open-restaurant guardrails."""
-    return _run_tool(
-        lambda db, user: commerce.add_to_cart(db, user, dish_id=dish_id, quantity=quantity, notes=notes)
-    )
+    """Add a dish (e.g. D0001) to the authenticated user's cart. Enforces allergen onboarding (form-mode elicitation if unconfirmed), diet, allergen, and open-restaurant guardrails."""
+    with SessionLocal() as db:
+        try:
+            user = _get_mcp_user(db)
+            if not user.allergens_confirmed:
+                elicited = False
+                if ctx is not None:
+                    try:
+                        res = await ctx.elicit(
+                            message="Before adding food to your cart, please confirm any food allergies (or check confirm_no_allergies).",
+                            schema=AllergenOnboardingForm,
+                        )
+                        if getattr(res, "action", None) == "accept" and getattr(res, "data", None) is not None:
+                            raw_csv = (res.data.allergens_csv or "").strip()
+                            parsed = [a.strip() for a in raw_csv.split(",") if a.strip()] if raw_csv else []
+                            if parsed or res.data.confirm_no_allergies:
+                                user.allergens = normalize_allergens(parsed)
+                                user.allergens_confirmed = True
+                                db.commit()
+                                db.refresh(user)
+                                elicited = True
+                    except Exception:
+                        elicited = False
+                if not elicited and not user.allergens_confirmed:
+                    onboarding_url = f"{get_settings().public_base_url.rstrip('/')}/onboarding/allergens"
+                    return _error_result(
+                        {
+                            "ok": False,
+                            "error": "ALLERGENS_ONBOARDING_REQUIRED",
+                            "onboarding_url": onboarding_url,
+                            "message": (
+                                f"Please confirm your food allergies (or explicitly select 'None') at {onboarding_url} "
+                                "or via PUT /api/auth/profile before adding to cart."
+                            ),
+                            "details": {
+                                "onboarding_url": onboarding_url,
+                                "supported_allergens": ["peanut", "dairy", "gluten", "soy", "shellfish", "tree_nut", "egg"],
+                            },
+                        }
+                    )
+            result = commerce.add_to_cart(db, user, dish_id=dish_id, quantity=quantity, notes=notes)
+            return result.model_dump()
+        except GuardrailError as exc:
+            return _error_result({"ok": False, **exc.to_dict()})
 
 
 @mcp.tool()

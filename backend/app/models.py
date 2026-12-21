@@ -44,6 +44,7 @@ class User(Base):
     lng: Mapped[float] = mapped_column(Float, nullable=False, default=77.5946)
     diet: Mapped[str] = mapped_column(String(20), nullable=False, default="veg")
     allergens: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    allergens_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     default_budget: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
     cart_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     address_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

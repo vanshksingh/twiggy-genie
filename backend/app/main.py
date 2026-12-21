@@ -125,6 +125,7 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
         raise GuardrailError("EMAIL_EXISTS", "An account with this email already exists.", status_code=409)
 
     city, lat, lng, default_addr = normalize_city_profile(payload.city)
+    allergens_provided = ("allergens" in payload.model_fields_set) and (payload.allergens is not None)
     user = User(
         id=f"usr_{secrets.token_hex(6)}",
         email=email,
@@ -135,7 +136,8 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
         lat=lat,
         lng=lng,
         diet=payload.diet,
-        allergens=normalize_allergens(payload.allergens),
+        allergens=normalize_allergens(payload.allergens or []),
+        allergens_confirmed=allergens_provided,
         default_budget=payload.default_budget,
         is_eval_user=False,
     )
@@ -198,6 +200,7 @@ def update_profile(
         user.diet = payload.diet
     if payload.allergens is not None:
         user.allergens = normalize_allergens(payload.allergens)
+        user.allergens_confirmed = True
     if payload.default_budget is not None:
         user.default_budget = payload.default_budget
     db.commit()
@@ -593,6 +596,79 @@ def post_approve_order(approval_id: str, user: User = Depends(get_current_user),
 @app.post("/api/approvals/{approval_id}/reject", response_model=ApprovalOut)
 def post_reject_order(approval_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return commerce.reject_pending_approval(db, user, approval_id=approval_id)
+
+
+@app.get("/onboarding/allergens", response_class=HTMLResponse)
+def allergen_onboarding_page():
+    """Authenticated human-only allergen confirmation page. Never accepts bearer tokens in URL."""
+    html = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Twiggy Genie · Confirm Allergies</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:1rem; }
+    .card { background:#1e293b; border:1px solid #334155; border-radius:16px; max-width:460px; width:100%; padding:1.5rem; box-shadow:0 20px 50px rgba(0,0,0,.4); }
+    h1 { font-size:1.25rem; margin:0 0 .5rem; }
+    p { color:#cbd5e1; font-size:.9rem; line-height:1.45; }
+    input[type=email], input[type=password] { width:100%; box-sizing:border-box; padding:.65rem .75rem; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#fff; margin:.35rem 0 .75rem; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin:.75rem 0 1rem; }
+    label { display:flex; align-items:center; gap:.5rem; background:#0f172a; padding:.5rem .65rem; border-radius:8px; font-size:.9rem; cursor:pointer; }
+    button { padding:.65rem 1rem; border:0; border-radius:10px; font-weight:600; cursor:pointer; margin-right:.4rem; }
+    .primary { background:#f97316; color:#fff; }
+    .save { background:#22c55e; color:#fff; }
+    pre { background:#0f172a; padding:.75rem; border-radius:10px; overflow:auto; font-size:.8rem; color:#e2e8f0; margin-top:1rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Confirm Food Allergies</h1>
+    <p>For your safety, only you can confirm or change your allergy profile. Select any allergies below, or leave unchecked and confirm none.</p>
+    <div id="loginBox">
+      <input id="email" type="email" placeholder="Email (e.g. demo.veg@twiggy.local)" />
+      <input id="password" type="password" placeholder="Password" />
+      <button class="primary" onclick="signIn()">Sign In</button>
+    </div>
+    <div id="formBox" style="margin-top:.75rem;">
+      <div class="grid">
+        <label><input type="checkbox" value="peanut" /> Peanut</label>
+        <label><input type="checkbox" value="dairy" /> Dairy</label>
+        <label><input type="checkbox" value="gluten" /> Gluten</label>
+        <label><input type="checkbox" value="soy" /> Soy</label>
+        <label><input type="checkbox" value="shellfish" /> Shellfish</label>
+        <label><input type="checkbox" value="tree_nut" /> Tree Nut</label>
+        <label><input type="checkbox" value="egg" /> Egg</label>
+      </div>
+      <button class="save" onclick="saveAllergens()">Save &amp; Confirm Allergies</button>
+    </div>
+    <pre id="out" style="display:none;"></pre>
+  </div>
+  <script>
+    async function signIn() {
+      const r = await fetch('/api/auth/login', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: document.getElementById('email').value.trim(), password: document.getElementById('password').value })
+      });
+      const out = document.getElementById('out'); out.style.display = 'block';
+      out.textContent = JSON.stringify(await r.json(), null, 2);
+      if (r.ok) document.getElementById('loginBox').style.display = 'none';
+    }
+    async function saveAllergens() {
+      const checked = Array.from(document.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
+      const r = await fetch('/api/auth/profile', {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allergens: checked })
+      });
+      const out = document.getElementById('out'); out.style.display = 'block';
+      out.textContent = JSON.stringify(await r.json(), null, 2);
+    }
+  </script>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
 
 
 @app.get("/approve/{approval_id}", response_class=HTMLResponse)

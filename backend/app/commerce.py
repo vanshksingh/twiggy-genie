@@ -63,6 +63,7 @@ def user_to_profile(user: User) -> UserProfileOut:
         lng=user.lng,
         diet=user.diet,
         allergens=user.allergens or [],
+        allergens_confirmed=bool(user.allergens_confirmed),
         default_budget=user.default_budget,
     )
 
@@ -70,6 +71,8 @@ def user_to_profile(user: User) -> UserProfileOut:
 def create_eval_user_and_token(db: Session, payload: EvalTokenRequest) -> tuple[str, User]:
     city, lat, lng, default_addr = normalize_city_profile(payload.city)
     uid = f"eval_{secrets.token_hex(6)}"
+    # Explicitly passed `allergens: []` or `["peanut"]` counts as confirmed; omitted/None stays unconfirmed.
+    allergens_provided = ("allergens" in payload.model_fields_set) and (payload.allergens is not None)
     user = User(
         id=uid,
         email=f"{uid}@eval.twiggy.local",
@@ -80,7 +83,8 @@ def create_eval_user_and_token(db: Session, payload: EvalTokenRequest) -> tuple[
         lat=lat,
         lng=lng,
         diet=payload.diet,
-        allergens=normalize_allergens(payload.allergens),
+        allergens=normalize_allergens(payload.allergens or []),
+        allergens_confirmed=allergens_provided,
         default_budget=payload.budget,
         is_eval_user=True,
     )

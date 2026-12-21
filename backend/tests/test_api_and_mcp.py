@@ -367,3 +367,23 @@ def test_mcp_auth_and_end_to_end_tools(client: TestClient):
 
     cancelled = _mcp_call(client, token, "cancel_order", {"order_id": order_id})
     assert cancelled["status"] == "CANCELLED"
+
+    # Allergen onboarding check: omitted allergens -> blocked on /mcp until confirmed!
+    unconf_resp = client.post("/api/eval/token", json={"diet": "veg", "city": "Bengaluru", "budget": 500})
+    assert unconf_resp.status_code == 200
+    assert unconf_resp.json()["profile"]["allergens_confirmed"] is False
+    unconf_tok = unconf_resp.json()["token"]
+    blocked_onboard = _mcp_rpc(
+        client, unconf_tok, "tools/call", {"name": "add_to_cart", "arguments": {"dish_id": safe_dish["id"], "quantity": 1}}
+    )
+    assert blocked_onboard["result"].get("isError") is True
+    onboard_body = json.loads(blocked_onboard["result"]["content"][0]["text"])
+    assert onboard_body["error"] == "ALLERGENS_ONBOARDING_REQUIRED"
+    assert "/onboarding/allergens" in onboard_body["onboarding_url"]
+    assert client.get("/onboarding/allergens").status_code == 200
+
+    # Explicitly setting allergens: [] unlocks ordering immediately
+    prof = client.put("/api/auth/profile", json={"allergens": []}, headers=_headers(unconf_tok))
+    assert prof.status_code == 200 and prof.json()["allergens_confirmed"] is True
+    unlocked = _mcp_call(client, unconf_tok, "add_to_cart", {"dish_id": safe_dish["id"], "quantity": 1})
+    assert unlocked["item_count"] == 1
