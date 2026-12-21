@@ -252,11 +252,9 @@ def search_restaurants(
         raise GuardrailError("INVALID_PRICE", "max_price must be 0 or greater.", status_code=400)
 
     restaurants = db.scalars(stmt).all()
-    # Always exclude the authenticated user's profile allergens when computing search matches if none passed explicitly
-    # (unless the user has no allergies), while preserving explicit extra exclude_allergens passed by caller.
-    excl = set(normalize_allergens(exclude_allergens))
-    if not excl and user.allergens:
-        excl = set(normalize_allergens(user.allergens))
+    # Always UNION the authenticated user's profile allergens with any extra requested exclude_allergens
+    # so passing e.g. exclude_allergens=["soy"] can NEVER drop a profile allergen like "peanut".
+    excl = set(normalize_allergens(user.allergens or [])) | set(normalize_allergens(exclude_allergens))
     scored_results: list[tuple[float, RestaurantOut]] = []
 
     for rest in restaurants:

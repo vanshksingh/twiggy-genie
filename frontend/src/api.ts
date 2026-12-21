@@ -51,6 +51,8 @@ export async function streamGenieChat(
   message: string,
   history: Array<{ role: 'user' | 'assistant'; content: string }>,
   cb: StreamCallbacks,
+  conversationId: string = 'default',
+  signal?: AbortSignal,
 ): Promise<void> {
   const resp = await fetch(`${GENIE_BASE}/api/genie/chat`, {
     method: 'POST',
@@ -58,7 +60,8 @@ export async function streamGenieChat(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({ message, history, conversation_id: conversationId }),
+    signal,
   });
 
   if (!resp.ok || !resp.body) {

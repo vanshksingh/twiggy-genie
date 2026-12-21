@@ -345,7 +345,7 @@ def create_group_order(
     ttl_minutes: int = 120,
 ) -> dict[str, Any]:
     ttl_clamped = max(5, min(int(ttl_minutes), 24 * 60))
-    code = f"GRP-{secrets.token_hex(3).upper()}"
+    code = f"GRP-{secrets.token_hex(16).upper()}"
     group = GroupOrder(
         invite_code=code,
         host_user_id=user.id,
@@ -589,6 +589,10 @@ def checkout_group_order(
         dish = db.get(Dish, item.dish_id)
         if not dish:
             raise GuardrailError("DISH_NOT_FOUND", f"Dish '{item.dish_id}' is no longer available.", status_code=404)
+        # Revalidate each item against its owner's CURRENT diet/allergen profile at checkout
+        owner = db.get(User, item.user_id)
+        if owner is not None:
+            enforce_can_add_dish(owner, rest, dish)
         line_total = dish.price * item.quantity
         subtotal += line_total
         max_prep = max(max_prep, dish.prep_minutes)
@@ -748,7 +752,7 @@ def get_contextual_suggestions(db: Session, user: User, city: str | None = None,
     for rest in sorted(rests, key=lambda r: (r.cuisine not in preferred_cuisines, -r.rating)):
         for d in sorted(rest.dishes, key=lambda x: (-x.rating, x.price)):
             safe, _ = evaluate_dish_safety(user, d)
-            if safe and d.price <= max(user.default_budget, 250):
+            if safe and d.price <= user.default_budget:
                 suggestions.append(
                     {
                         "dish_id": d.id,
