@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Clock, Flame, MapPin, Minus, Plus, ShieldAlert, ShieldCheck, Star, Store } from 'lucide-react';
 import { CardBundle, DishCard, OrderPreview, RestaurantCard } from '../types';
 import { SkinnedToggle } from './SkinnedControls';
+import { SlideToOrder } from './SlideToOrder';
 
 function FadedCarousel({ children }: { children: React.ReactNode }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -86,9 +87,11 @@ function FadedCarousel({ children }: { children: React.ReactNode }) {
 interface CardCarouselsProps {
   cards: CardBundle;
   cartQuantities?: Record<string, number>;
+  isLatestPreview?: boolean;
   onExploreRestaurant: (r: RestaurantCard) => void;
   onQuickAddDish: (d: DishCard) => void;
   onUpdateDishQty?: (d: DishCard, nextQty: number) => void;
+  onUpdatePreviewQty?: (dishId: string, nextQty: number) => void;
   onConfirmPreview: (preview: OrderPreview, confirmHighValue: boolean) => void;
 }
 
@@ -124,9 +127,11 @@ function VegDot({ vegType, jain }: { vegType: string; jain?: boolean }) {
 export function CardCarousels({
   cards,
   cartQuantities,
+  isLatestPreview = true,
   onExploreRestaurant,
   onQuickAddDish,
   onUpdateDishQty,
+  onUpdatePreviewQty,
   onConfirmPreview,
 }: CardCarouselsProps) {
   const [hvChecked, setHvChecked] = useState(false);
@@ -260,70 +265,100 @@ export function CardCarousels({
         const restaurantEntries = Object.entries(byRestaurant);
 
         return (
-          <div className="w-full rounded-2xl border-[1.5px] border-emerald-300/90 bg-white shadow-md shadow-emerald-200/35 overflow-hidden animate-carousel-pop">
-            {/* Compact header strip with ETA + delivery address on top */}
-            <div className="bg-gradient-to-r from-emerald-50 via-teal-50/60 to-white px-3.5 py-2.5 border-b border-emerald-100 flex items-center justify-between gap-3">
+          <div className="w-full rounded-3xl border border-stone-200/90 bg-white shadow-lg shadow-stone-200/60 overflow-hidden animate-carousel-pop">
+            {/* Top checkout header: status on left, ETA pill on right */}
+            <div className="px-4 py-3 flex items-center justify-between gap-3 border-b border-stone-100">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="h-6 w-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="h-3.5 w-3.5" />
+                <div className="h-7 w-7 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="h-4 w-4" />
                 </div>
-                <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
-                  <span className="text-xs font-black text-emerald-900">Ready to Order</span>
-                  <span className="inline-flex items-center gap-0.5 font-semibold text-stone-600 shrink-0">
-                    <Clock className="h-3 w-3 text-orange-500" /> ~{p.eta_minutes}m
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 text-stone-500 truncate max-w-[200px] sm:max-w-[280px]">
-                    <MapPin className="h-3 w-3 text-orange-500 shrink-0" />
-                    <span className="truncate">{p.delivery_address}</span>
-                  </span>
-                  {restaurantEntries.length > 1 && (
-                    <span className="text-[10px] font-bold px-1.5 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                      {restaurantEntries.length} locations
-                    </span>
-                  )}
+                <div className="min-w-0">
+                  <div className="text-[13px] font-black text-stone-900 leading-tight">Checkout</div>
+                  <div className="text-[10px] font-semibold text-stone-500 leading-tight">
+                    {p.items.reduce((s, i) => s + i.quantity, 0)} item{p.items.reduce((s, i) => s + i.quantity, 0) === 1 ? '' : 's'} ready
+                  </div>
                 </div>
+                {restaurantEntries.length > 1 && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 shrink-0">
+                    {restaurantEntries.length} locations
+                  </span>
+                )}
               </div>
-              <div className="text-sm font-black text-stone-900 shrink-0">₹{p.total}</div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-700 shrink-0">
+                <Clock className="h-3.5 w-3.5 text-emerald-600" /> ~{p.eta_minutes}m
+              </span>
             </div>
 
-            <div className="p-3 space-y-2">
-              {/* Compact items grouped by restaurant / cafe */}
-              <div className="space-y-2">
-                {restaurantEntries.map(([rName, items]) => {
-                  const rSub = items.reduce((sum, it) => sum + it.line_total, 0);
-                  return (
-                    <div key={rName} className="rounded-xl border border-stone-200 bg-stone-50/50 overflow-hidden">
-                      <div className="px-3 py-1.5 bg-stone-100/70 border-b border-stone-200/70 flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-stone-900 truncate">
-                          <Store className="h-3 w-3 text-orange-500 shrink-0" /> {rName}
-                        </span>
+            {/* Rounded restaurant & delivery destination sections */}
+            <div className="p-3 space-y-2.5 bg-stone-50/60">
+              {restaurantEntries.map(([rName, items]) => {
+                const rSub = items.reduce((sum, it) => sum + it.line_total, 0);
+                return (
+                  <div key={rName} className="rounded-2xl border border-stone-200/80 bg-white overflow-hidden shadow-xs">
+                    <div className="px-3.5 py-2 bg-stone-50/90 border-b border-stone-100 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-stone-900 truncate">
+                        <Store className="h-3.5 w-3.5 text-orange-500 shrink-0" /> {rName}
+                      </span>
+                      <div className="flex items-center gap-2 min-w-0 shrink-0">
                         {restaurantEntries.length > 1 && (
                           <span className="text-[10px] font-bold text-stone-600 shrink-0">₹{rSub}</span>
                         )}
-                      </div>
-                      <div className="divide-y divide-stone-100 bg-white">
-                        {items.map((item) => (
-                          <div
-                            key={`${item.dish_id}_${item.restaurant_id}`}
-                            className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <VegDot vegType={item.veg_type} jain={item.jain_friendly} />
-                              <span className="font-bold text-stone-900 truncate">{item.dish_name}</span>
-                              <span className="text-[11px] text-stone-500 shrink-0">
-                                {item.quantity} × ₹{item.unit_price}
-                              </span>
-                            </div>
-                            <span className="font-extrabold text-stone-900 shrink-0">₹{item.line_total}</span>
-                          </div>
-                        ))}
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-stone-500 truncate max-w-[160px] sm:max-w-[230px]">
+                          <MapPin className="h-3 w-3 text-stone-400 shrink-0" />
+                          <span className="truncate">{p.delivery_address}</span>
+                        </span>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="divide-y divide-stone-100/80 px-3.5">
+                      {items.map((item) => (
+                        <div
+                          key={`${item.dish_id}_${item.restaurant_id}`}
+                          className="py-2.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <VegDot vegType={item.veg_type} jain={item.jain_friendly} />
+                              <span className="text-[13px] font-bold text-stone-900 truncate">{item.dish_name}</span>
+                            </div>
+                            <div className="text-[11px] text-stone-400 mt-0.5 pl-0.5">₹{item.unit_price} each</div>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            {onUpdatePreviewQty ? (
+                              <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 overflow-hidden">
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdatePreviewQty(item.dish_id, item.quantity - 1)}
+                                  aria-label={`Decrease quantity of ${item.dish_name}`}
+                                  className="tw-press px-2 py-1 hover:bg-emerald-50 text-stone-600 hover:text-emerald-700 cursor-pointer"
+                                >
+                                  <Minus className="h-3 w-3" />
+                                </button>
+                                <span className="min-w-5 text-center text-[11px] font-extrabold tabular-nums text-stone-900">
+                                  {item.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdatePreviewQty(item.dish_id, item.quantity + 1)}
+                                  aria-label={`Increase quantity of ${item.dish_name}`}
+                                  className="tw-press px-2 py-1 hover:bg-emerald-50 text-stone-600 hover:text-emerald-700 cursor-pointer"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-stone-500">×{item.quantity}</span>
+                            )}
+                            <span className="text-[13px] font-extrabold text-stone-900 w-14 text-right tabular-nums">
+                              ₹{item.line_total}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
 
-              {/* Single-line price summary + CTA */}
               {p.requires_high_value_confirm && (
                 <SkinnedToggle
                   checked={hvChecked}
@@ -331,35 +366,50 @@ export function CardCarousels({
                   tone="amber"
                   icon={<ShieldAlert className="h-4 w-4 text-amber-600" />}
                   label={`Confirm high-value order (₹${p.total})`}
-                  sublabel="Total exceeds ₹2,000. Flip to explicitly re-confirm."
+                  sublabel="Total exceeds ₹2,000. Flip to unlock Slide to Order."
                 />
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <div className="text-[11px] text-stone-500 px-0.5">
-                  Subtotal <span className="font-bold text-stone-700">₹{p.subtotal}</span> · Delivery{' '}
-                  <span className="font-bold text-stone-700">₹{p.delivery_fee}</span>
-                </div>
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  {p.approval_url && (
-                    <a
-                      href={p.approval_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="tw-press rounded-xl border border-stone-200 bg-white hover:border-orange-300 px-3 py-2 text-[11px] font-bold text-stone-700"
-                    >
-                      Approve page
-                    </a>
+              {/* Rounded bill summary pill */}
+              <div className="rounded-2xl border border-stone-200/80 bg-white px-3.5 py-2.5 space-y-1.5 text-xs shadow-xs">
+                {p.delivery_fee > 0 && (
+                  <div className="flex items-center justify-between text-stone-500">
+                    <span>Items</span>
+                    <span className="font-semibold text-stone-700 tabular-nums">₹{p.subtotal}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-stone-500">
+                  <span>Delivery fee</span>
+                  {p.delivery_fee > 0 ? (
+                    <span className="font-semibold text-stone-700 tabular-nums">₹{p.delivery_fee}</span>
+                  ) : (
+                    <span className="font-extrabold text-emerald-600 tracking-wide">FREE</span>
                   )}
-                  <button
-                    type="button"
-                    disabled={p.requires_high_value_confirm && !hvChecked}
-                    onClick={() => onConfirmPreview(p, hvChecked)}
-                    className="tw-press flex-1 sm:flex-initial rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105 disabled:opacity-50 px-5 py-2 text-xs font-extrabold text-white shadow-sm shadow-emerald-200/60 cursor-pointer"
-                  >
-                    Confirm & Order (₹{p.total})
-                  </button>
                 </div>
+                <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                  <span className="text-[13px] font-extrabold text-stone-900">To Pay</span>
+                  <span className="text-base font-black text-stone-900 tabular-nums">₹{p.total}</span>
+                </div>
+              </div>
+
+              <div className="pt-0.5 space-y-2">
+                <SlideToOrder
+                  key={`${p.confirmation_id}_${p.total}`}
+                  label={`Slide to order · ₹${p.total}`}
+                  muted={!isLatestPreview}
+                  disabled={p.requires_high_value_confirm && !hvChecked}
+                  onComplete={() => onConfirmPreview(p, hvChecked)}
+                />
+                {p.approval_url && (
+                  <a
+                    href={p.approval_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block text-center text-[11px] font-bold text-stone-500 hover:text-orange-600 underline underline-offset-2"
+                  >
+                    Open approval page instead
+                  </a>
+                )}
               </div>
             </div>
           </div>
