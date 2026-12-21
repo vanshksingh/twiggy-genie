@@ -531,6 +531,27 @@ def set_group_lock(db: Session, host: User, invite_code: str, *, locked: bool) -
     return _serialize_group_for_user(db, _load_group(db, invite_code), host)
 
 
+def update_group_settings(
+    db: Session,
+    host: User,
+    invite_code: str,
+    *,
+    hide_prices: bool | None = None,
+    title: str | None = None,
+) -> dict[str, Any]:
+    group = _load_group(db, invite_code)
+    _require_host(group, host)
+    if group.status in ("ORDERED", "REVOKED", "EXPIRED"):
+        raise GuardrailError("GROUP_CLOSED", f"Cannot update a {group.status} group order.", status_code=409)
+    if hide_prices is not None:
+        group.hide_prices = bool(hide_prices)
+    if title is not None and title.strip():
+        group.title = title.strip()[:120]
+    group.basket_version = (group.basket_version or 1) + 1
+    db.commit()
+    return _serialize_group_for_user(db, _load_group(db, invite_code), host)
+
+
 def revoke_group_order(db: Session, host: User, invite_code: str) -> dict[str, Any]:
     group = _load_group(db, invite_code)
     _require_host(group, host)

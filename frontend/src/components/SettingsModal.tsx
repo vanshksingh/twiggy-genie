@@ -1,0 +1,241 @@
+import { useState } from 'react';
+import {
+  Check,
+  IndianRupee,
+  LogOut,
+  MapPin,
+  Plug,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { apiFetch } from '../api';
+import { ALL_ALLERGENS, CITIES, DietType, UserProfile } from '../types';
+import { CityAvatar } from './CityAvatar';
+import { AllergenChip, AnimatedModal, DietSegment, SkinnedSelect } from './SkinnedControls';
+
+interface SettingsModalProps {
+  token: string;
+  user: UserProfile;
+  onUpdated: (u: UserProfile) => void;
+  onOpenMcp: () => void;
+  onLogout: () => void;
+  onClose: () => void;
+}
+
+const BUDGET_PRESETS = [250, 400, 600, 1000];
+
+export function SettingsModal({ token, user, onUpdated, onOpenMcp, onLogout, onClose }: SettingsModalProps) {
+  const [city, setCity] = useState(user.city);
+  const [address, setAddress] = useState(user.address);
+  const [diet, setDiet] = useState<DietType>(user.diet);
+  const [allergens, setAllergens] = useState<string[]>(user.allergens);
+  const [budget, setBudget] = useState(user.default_budget);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle');
+  const [errMsg, setErrMsg] = useState('');
+
+  const toggle = (a: string) => {
+    setStatus('idle');
+    setAllergens((p) => (p.includes(a) ? p.filter((x) => x !== a) : [...p, a]));
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setStatus('idle');
+    setErrMsg('');
+    try {
+      const updated = await apiFetch<UserProfile>(
+        '/api/auth/profile',
+        { method: 'PUT', body: JSON.stringify({ city, address, diet, allergens, default_budget: budget }) },
+        token,
+      );
+      onUpdated(updated);
+      setStatus('saved');
+      setTimeout(() => setStatus((s) => (s === 'saved' ? 'idle' : s)), 2400);
+    } catch (e) {
+      setStatus('error');
+      setErrMsg(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <AnimatedModal onClose={onClose} maxWidth="max-w-md">
+      {(requestClose) => (
+        <div className="overflow-visible">
+          {/* Warm sculpted header banner */}
+          <div className="relative rounded-t-3xl bg-gradient-to-br from-orange-50 via-amber-50/70 to-white px-5 pt-5 pb-4 border-b border-orange-100/80">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="ring-2 ring-white rounded-2xl shadow-md shadow-orange-200/50 transition-transform duration-200 hover:scale-105">
+                  <CityAvatar city={city} diet={diet} name={user.name} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-black tracking-tight text-stone-900 truncate">{user.name}</h2>
+                  <p className="text-xs text-stone-500 truncate">{user.email}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={requestClose}
+                className="tw-press h-8 w-8 rounded-full bg-white/90 border border-stone-200 hover:border-orange-300 flex items-center justify-center text-stone-500 hover:text-stone-900 shadow-xs cursor-pointer"
+                aria-label="Close settings"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-5 space-y-4">
+            {/* City (skinned dropdown) */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] uppercase tracking-wider font-extrabold text-stone-500 px-0.5">
+                City
+              </label>
+              <SkinnedSelect
+                value={city}
+                onChange={(v) => { setCity(v); setStatus('idle'); }}
+                options={CITIES.map((c) => ({ value: c, label: c }))}
+                icon={<MapPin className="h-3.5 w-3.5" />}
+                compact
+              />
+            </div>
+
+            {/* Diet (tactile pill segment) */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] uppercase tracking-wider font-extrabold text-stone-500 px-0.5">
+                Diet Preference
+              </label>
+              <DietSegment value={diet} onChange={(d) => { setDiet(d); setStatus('idle'); }} />
+            </div>
+
+            {/* Delivery Address */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] uppercase tracking-wider font-extrabold text-stone-500 px-0.5">
+                Delivery Address
+              </label>
+              <div className="relative">
+                <MapPin className="h-3.5 w-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  value={address}
+                  onChange={(e) => { setAddress(e.target.value); setStatus('idle'); }}
+                  placeholder="Enter delivery address"
+                  className="tw-input pl-9 pr-3 py-2.5 text-xs font-medium"
+                />
+              </div>
+            </div>
+
+            {/* Default Budget with quick presets */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between px-0.5">
+                <label className="text-[10px] uppercase tracking-wider font-extrabold text-stone-500">
+                  Default Budget
+                </label>
+                <div className="flex items-center gap-1">
+                  {BUDGET_PRESETS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => { setBudget(p); setStatus('idle'); }}
+                      className={`tw-press px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer ${
+                        budget === p
+                          ? 'bg-orange-500 border-orange-500 text-white shadow-xs'
+                          : 'bg-stone-100 border-stone-200 text-stone-600 hover:border-orange-300'
+                      }`}
+                    >
+                      ₹{p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="relative">
+                <IndianRupee className="h-3.5 w-3.5 text-orange-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="number"
+                  min={50}
+                  value={budget}
+                  onChange={(e) => { setBudget(Number(e.target.value)); setStatus('idle'); }}
+                  className="tw-input pl-9 pr-3 py-2.5 text-xs font-bold"
+                />
+              </div>
+            </div>
+
+            {/* Food Allergies */}
+            <div className="rounded-2xl border border-stone-200/90 bg-gradient-to-br from-stone-50 to-orange-50/30 p-3.5">
+              <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  <span>Food Allergies</span>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-stone-200 text-stone-500">
+                  {allergens.length === 0 ? 'None selected' : `${allergens.length} blocked`}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_ALLERGENS.map((a) => (
+                  <AllergenChip
+                    key={a}
+                    label={a}
+                    active={allergens.includes(a)}
+                    onToggle={() => toggle(a)}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {status === 'error' && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 animate-step-in">
+                {errMsg}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className={`w-full rounded-2xl py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+                status === 'saved'
+                  ? 'bg-emerald-500 text-white shadow-md shadow-emerald-200/70 transition-all duration-200'
+                  : 'tw-btn-primary'
+              }`}
+            >
+              {status === 'saved' ? (
+                <>
+                  <Check className="h-4 w-4" /> Preferences Saved
+                </>
+              ) : saving ? (
+                <>
+                  <Sparkles className="h-4 w-4 animate-spin" /> Saving...
+                </>
+              ) : (
+                'Save Preferences'
+              )}
+            </button>
+
+            <div className="pt-3 border-t border-stone-200/80 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  requestClose();
+                  setTimeout(onOpenMcp, 190);
+                }}
+                className="tw-press inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50/90 hover:bg-orange-100 px-3.5 py-2 text-xs font-bold text-orange-700 cursor-pointer"
+              >
+                <Plug className="h-3.5 w-3.5" /> Copy MCP Setup
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="tw-press inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700 px-3.5 py-2 text-xs font-bold text-stone-700 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AnimatedModal>
+  );
+}

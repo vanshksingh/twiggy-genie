@@ -1,0 +1,147 @@
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const GENIE_BASE = (import.meta.env.VITE_GENIE_BASE_URL || '').replace(/\/$/, '');
+
+export const MCP_PUBLIC_URL =
+  import.meta.env.VITE_MCP_URL || `${window.location.origin}/mcp`;
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string | null,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options.headers as Record<string, string>) || {}),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const resp = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+    credentials: 'include',
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const msg = (data && (data.message || data.detail)) || `Request failed (${resp.status})`;
+    const err = new Error(msg) as Error & { code?: string; status?: number; details?: Record<string, unknown> };
+    err.code = data?.error;
+    err.status = resp.status;
+    err.details = data?.details;
+    throw err;
+  }
+  return data as T;
+}
+
+export interface StreamCallbacks {
+  onActivity: (item: Record<string, unknown>) => void;
+  onToolStart: (item: Record<string, unknown>) => void;
+  onToolCall: (item: Record<string, unknown>) => void;
+  onCards: (item: Record<string, unknown>) => void;
+  onElicitation: (item: Record<string, unknown>) => void;
+  onToken: (text: string) => void;
+  onCartSync: () => void;
+  onOrderUpdate: (order: Record<string, unknown>) => void;
+  onError: (message: string) => void;
+  onDone: () => void;
+}
+
+export async function streamGenieChat(
+  token: string,
+  message: string,
+  history: Array<{ role: 'user' | 'assistant'; content: string }>,
+  cb: StreamCallbacks,
+): Promise<void> {
+  const resp = await fetch(`${GENIE_BASE}/api/genie/chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ message, history }),
+  });
+
+  if (!resp.ok || !resp.body) {
+    const txt = await resp.text().catch(() => 'Genie service unreachable');
+    cb.onError(txt || `HTTP ${resp.status}`);
+    cb.onDone();
+    return;
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() || '';
+
+    for (const frame of frames) {
+      let event = 'message';
+      let dataStr = '';
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+      }
+      if (!dataStr) continue;
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(dataStr);
+      } catch {
+        continue;
+      }
+      if (event === 'activity') cb.onActivity(parsed);
+      else if (event === 'tool_start') cb.onToolStart(parsed);
+      else if (event === 'tool_call') cb.onToolCall(parsed);
+      else if (event === 'cards') cb.onCards(parsed);
+      else if (event === 'elicitation') cb.onElicitation(parsed);
+      else if (event === 'token') cb.onToken(String(parsed.text || ''));
+      else if (event === 'cart_sync') cb.onCartSync();
+      else if (event === 'order_update') cb.onOrderUpdate(parsed);
+      else if (event === 'error') cb.onError(String(parsed.message || 'Error'));
+      else if (event === 'done') cb.onDone();
+    }
+  }
+}
+
+export async function subscribeSSE(
+  path: string,
+  token: string,
+  onEvent: (event: string, data: Record<string, unknown>) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const resp = await fetch(`${API_BASE}${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'include',
+    signal,
+  });
+  if (!resp.ok || !resp.body) return;
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() || '';
+    for (const frame of frames) {
+      let event = 'message';
+      let dataStr = '';
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+      }
+      if (!dataStr) continue;
+      try {
+        onEvent(event, JSON.parse(dataStr));
+      } catch {
+        // ignore malformed frame
+      }
+    }
+  }
+}

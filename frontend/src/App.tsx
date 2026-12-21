@@ -1,0 +1,846 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  CloudSun,
+  History,
+  Menu,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plug,
+  PlusCircle,
+  Send,
+  Settings,
+  ShoppingBag,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react';
+import { apiFetch, streamGenieChat, subscribeSSE } from './api';
+import { AuthModal } from './components/AuthModal';
+import { CardCarousels } from './components/CardCarousels';
+import { CartGroupDrawer } from './components/CartGroupDrawer';
+import { CityAvatar } from './components/CityAvatar';
+import { ElicitationCard } from './components/ElicitationCard';
+import { ExecutionTimeline } from './components/ExecutionTimeline';
+import { McpSetupModal } from './components/McpSetupModal';
+import { RichText } from './components/RichText';
+import { SettingsModal } from './components/SettingsModal';
+import { ThinkingStatus } from './components/ThinkingStatus';
+import {
+  ActivityUpdate,
+  CardBundle,
+  Cart,
+  ChatMessage,
+  ChatThread,
+  DishCard,
+  ElicitationPrompt,
+  OrderPreview,
+  OrderRecord,
+  PreferenceSummary,
+  RestaurantCard,
+  SuggestionsResponse,
+  ToolTraceItem,
+  UserProfile,
+} from './types';
+
+const ORDER_STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const;
+
+function makeThread(title = 'New Chat'): ChatThread {
+  return {
+    id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    createdAt: Date.now(),
+    messages: [],
+  };
+}
+
+export default function App() {
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem('twiggy_token'));
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [preview, setPreview] = useState<OrderPreview | null>(null);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [prefs, setPrefs] = useState<PreferenceSummary | null>(null);
+  const [suggestions, setSuggestions] = useState<SuggestionsResponse | null>(null);
+
+  const [threads, setThreads] = useState<ChatThread[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('twiggy_threads') || '[]');
+      if (Array.isArray(saved) && saved.length > 0) return saved;
+    } catch {
+      // ignore
+    }
+    return [makeThread()];
+  });
+  const [activeThreadId, setActiveThreadId] = useState<string>(() => threads[0].id);
+
+  const [sidebarOpen, setSidebarOpen] = useState(false); // mobile slide-over
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false); // desktop icon rail
+  const [sidebarTab, setSidebarTab] = useState<'chats' | 'orders'>('chats');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'cart' | 'group'>('cart');
+  const [initialJoinCode, setInitialJoinCode] = useState('');
+  const [showMcpModal, setShowMcpModal] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
+  const [bannerExpandedManual, setBannerExpandedManual] = useState(false);
+
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [cartError, setCartError] = useState('');
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  const activeOrderRef = useRef<string | null>(null);
+
+  const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
+  const messages = activeThread?.messages || [];
+  const isNewChat = messages.length === 0;
+
+  useEffect(() => {
+    localStorage.setItem('twiggy_threads', JSON.stringify(threads.slice(0, 20)));
+  }, [threads]);
+
+  const refreshAll = async (tok: string) => {
+    try {
+      const [me, c, o, p, s] = await Promise.all([
+        apiFetch<UserProfile>('/api/auth/me', {}, tok),
+        apiFetch<Cart>('/api/cart', {}, tok),
+        apiFetch<OrderRecord[]>('/api/orders', {}, tok),
+        apiFetch<PreferenceSummary>('/api/preferences/summary', {}, tok),
+        apiFetch<SuggestionsResponse>('/api/suggestions', {}, tok),
+      ]);
+      setUser(me);
+      setCart(c);
+      setOrders(o);
+      setPrefs(p);
+      setSuggestions(s);
+    } catch {
+      localStorage.removeItem('twiggy_token');
+      setToken(null);
+      setUser(null);
+    }
+  };
+
+  useEffect(() => {
+    if (token) refreshAll(token);
+  }, [token]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('group');
+    if (code) {
+      setInitialJoinCode(code.trim().toUpperCase());
+      setDrawerTab('group');
+      setDrawerOpen(true);
+    }
+  }, []);
+
+  const activeOrder = orders.find((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED') || null;
+  const isBannerCompact = (composerFocused || input.trim().length > 0) && !bannerExpandedManual;
+
+  useEffect(() => {
+    if (!token || !activeOrder) return;
+    if (activeOrderRef.current === `${activeOrder.order_id}:${activeOrder.status}`) return;
+    activeOrderRef.current = `${activeOrder.order_id}:${activeOrder.status}`;
+    const ctrl = new AbortController();
+    subscribeSSE(
+      `/api/orders/${activeOrder.order_id}/events?interval_seconds=2&max_events=30`,
+      token,
+      (event, data) => {
+        if (event === 'status') {
+          const updated = data as unknown as OrderRecord;
+          setOrders((prev) => prev.map((o) => (o.order_id === updated.order_id ? updated : o)));
+        }
+      },
+      ctrl.signal,
+    ).catch(() => undefined);
+    return () => ctrl.abort();
+  }, [activeOrder?.order_id, activeOrder?.status, token]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, activeThreadId]);
+
+  const mutateActiveMessages = (updater: (prev: ChatMessage[]) => ChatMessage[], titleHint?: string) => {
+    setThreads((prev) =>
+      prev.map((t) => {
+        if (t.id !== activeThread.id) return t;
+        const nextMsgs = updater(t.messages);
+        const nextTitle = t.title === 'New Chat' && titleHint ? titleHint.slice(0, 32) : t.title;
+        return { ...t, title: nextTitle, messages: nextMsgs };
+      }),
+    );
+  };
+
+  const handleAuth = (newToken: string, newUser: UserProfile) => {
+    localStorage.setItem('twiggy_token', newToken);
+    setToken(newToken);
+    setUser(newUser);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('twiggy_token');
+    setToken(null);
+    setUser(null);
+    setCart(null);
+    setPreview(null);
+    setOrders([]);
+    setShowSettings(false);
+  };
+
+  const sendMessage = async (textOverride?: string) => {
+    const text = (textOverride ?? input).trim();
+    if (!text || !token || sending) return;
+    setInput('');
+    setBannerExpandedManual(false);
+    setSending(true);
+
+    const userMsg: ChatMessage = { id: `u_${Date.now()}`, role: 'user', content: text };
+    const botId = `a_${Date.now()}`;
+    const botMsg: ChatMessage = { id: botId, role: 'assistant', content: '', toolCalls: [], streaming: true };
+    const history = messages.map((m) => ({ role: m.role, content: m.content }));
+
+    mutateActiveMessages((prev) => [...prev, userMsg, botMsg], text);
+
+    await streamGenieChat(token, text, history, {
+      onActivity: (item) => {
+        mutateActiveMessages((prev) =>
+          prev.map((m) => (m.id === botId ? { ...m, activity: item as unknown as ActivityUpdate } : m)),
+        );
+      },
+      onToolStart: (item) => {
+        const started = item as unknown as ToolTraceItem;
+        mutateActiveMessages((prev) =>
+          prev.map((m) => (m.id === botId ? { ...m, toolCalls: [...(m.toolCalls || []), started] } : m)),
+        );
+      },
+      onToolCall: (item) => {
+        const finished = item as unknown as ToolTraceItem;
+        mutateActiveMessages((prev) =>
+          prev.map((m) => {
+            if (m.id !== botId) return m;
+            const list = m.toolCalls || [];
+            const idx = finished.call_id ? list.findIndex((t) => t.call_id === finished.call_id) : -1;
+            if (idx >= 0) {
+              const next = [...list];
+              next[idx] = finished;
+              return { ...m, toolCalls: next };
+            }
+            return { ...m, toolCalls: [...list, finished] };
+          }),
+        );
+      },
+      onCards: (item) => {
+        mutateActiveMessages((prev) =>
+          prev.map((m) => (m.id === botId ? { ...m, cards: item as unknown as CardBundle } : m)),
+        );
+      },
+      onElicitation: (item) => {
+        mutateActiveMessages((prev) =>
+          prev.map((m) => (m.id === botId ? { ...m, elicitation: item as unknown as ElicitationPrompt } : m)),
+        );
+      },
+      onToken: (chunk) => {
+        mutateActiveMessages((prev) =>
+          prev.map((m) => (m.id === botId ? { ...m, content: m.content + chunk } : m)),
+        );
+      },
+      onCartSync: async () => {
+        const c = await apiFetch<Cart>('/api/cart', {}, token).catch(() => null);
+        if (c) setCart(c);
+      },
+      onOrderUpdate: async () => {
+        await refreshAll(token);
+        setPreview(null);
+      },
+      onError: (errMsg) => {
+        mutateActiveMessages((prev) =>
+          prev.map((m) => (m.id === botId ? { ...m, content: `Oops: ${errMsg}`, streaming: false } : m)),
+        );
+      },
+      onDone: () => {
+        mutateActiveMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, streaming: false } : m)));
+        setSending(false);
+      },
+    });
+  };
+
+  const updateQty = async (dishId: string, qty: number) => {
+    if (!token) return;
+    setCartError('');
+    try {
+      const updated = await apiFetch<Cart>(
+        `/api/cart/items/${dishId}`,
+        { method: 'PATCH', body: JSON.stringify({ quantity: qty }) },
+        token,
+      );
+      setCart(updated);
+      setPreview(null);
+    } catch (err) {
+      setCartError(err instanceof Error ? err.message : 'Could not update basket');
+    }
+  };
+
+  const handleQuickAddDish = async (d: DishCard) => {
+    if (!token) return;
+    setCartError('');
+    try {
+      const updated = await apiFetch<Cart>(
+        '/api/cart/items',
+        { method: 'POST', body: JSON.stringify({ dish_id: d.id, quantity: 1 }) },
+        token,
+      );
+      setCart(updated);
+      setPreview(null);
+      setDrawerTab('cart');
+      setDrawerOpen(true);
+    } catch (err) {
+      setCartError(err instanceof Error ? err.message : 'Could not add dish');
+      setDrawerTab('cart');
+      setDrawerOpen(true);
+    }
+  };
+
+  const handleExploreRestaurant = (r: RestaurantCard) => {
+    sendMessage(`Show me the menu for ${r.name} (${r.id})`);
+  };
+
+  const handlePreview = async () => {
+    if (!token) return;
+    setCartError('');
+    try {
+      const p = await apiFetch<OrderPreview>('/api/orders/preview', { method: 'POST', body: JSON.stringify({}) }, token);
+      setPreview(p);
+    } catch (err) {
+      setCartError(err instanceof Error ? err.message : 'Preview failed');
+    }
+  };
+
+  const handlePlaceOrder = async (targetPreview: OrderPreview | null, hvConfirm: boolean) => {
+    if (!token || !targetPreview) return;
+    setCartError('');
+    try {
+      await apiFetch<OrderRecord>(
+        '/api/orders',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            confirmation_id: targetPreview.confirmation_id,
+            confirm_high_value: targetPreview.requires_high_value_confirm ? hvConfirm : false,
+          }),
+        },
+        token,
+      );
+      setPreview(null);
+      setDrawerOpen(false);
+      await refreshAll(token);
+    } catch (err) {
+      setCartError(err instanceof Error ? err.message : 'Order failed');
+    }
+  };
+
+  const startNewChat = () => {
+    const nt = makeThread();
+    setThreads((prev) => [nt, ...prev]);
+    setActiveThreadId(nt.id);
+    setSidebarOpen(false);
+  };
+
+  if (!token || !user) {
+    return <AuthModal onAuthenticated={handleAuth} />;
+  }
+
+  const quickPrompts = [
+    prefs?.usual_prompt || 'Order something spicy under 300',
+    'teekha shakahari khana 300 ke andar jaldi',
+    'Show me popular veg dosas',
+    'something nice',
+  ];
+
+  const activeStepIdx = activeOrder ? ORDER_STEPS.indexOf(activeOrder.status as (typeof ORDER_STEPS)[number]) : -1;
+
+  const composerForm = (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        sendMessage();
+      }}
+      className="w-full max-w-3xl mx-auto flex items-center gap-2 rounded-2xl border-[1.5px] border-stone-200/90 bg-white/95 backdrop-blur-md p-2 pl-4 shadow-lg shadow-stone-900/5 hover:border-stone-300 focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-500/12 focus-within:shadow-orange-200/40 transition-all duration-200"
+    >
+      <input
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onFocus={() => setComposerFocused(true)}
+        onBlur={() => setComposerFocused(false)}
+        disabled={sending}
+        placeholder="Ask Genie in English or Hinglish..."
+        className="flex-1 bg-transparent text-[15px] text-stone-900 placeholder-stone-400 focus:outline-none"
+      />
+      <button
+        type="submit"
+        disabled={sending || !input.trim()}
+        className="tw-btn-primary inline-flex items-center gap-1.5 rounded-xl disabled:opacity-40 px-4 py-2 text-sm font-extrabold cursor-pointer"
+      >
+        <Send className="h-4 w-4" /> Send
+      </button>
+    </form>
+  );
+
+  return (
+    <div className="h-dvh w-full overflow-hidden flex bg-stone-50 text-stone-900">
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-40 bg-stone-900/40 backdrop-blur-xs lg:hidden" onClick={() => setSidebarOpen(false)} />
+      )}
+
+      {/* Collapsible Left Sidebar (desktop w-72 <-> w-16 icon rail) */}
+      <aside
+        className={`fixed lg:static inset-y-0 left-0 z-50 shrink-0 bg-white border-r border-stone-200 flex flex-col transition-all duration-200 lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0 w-72' : '-translate-x-full'
+        } ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-72'}`}
+      >
+        {/* Top brand + collapse toggle */}
+        <div className={`p-3 border-b border-stone-100 flex items-center ${sidebarCollapsed ? 'lg:justify-center' : 'justify-between'}`}>
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            className="flex items-center gap-2 min-w-0"
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Twiggy Genie'}
+          >
+            <img src="/assets/twiggy-logo.png" alt="Twiggy" className="h-8 w-8 object-contain shrink-0" />
+            {!sidebarCollapsed && (
+              <span className="font-black text-base tracking-tight text-stone-900 truncate">
+                Twiggy <span className="text-orange-500">Genie</span>
+              </span>
+            )}
+          </button>
+
+          {!sidebarCollapsed && (
+            <button
+              onClick={() => setSidebarCollapsed(true)}
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+              title="Collapse sidebar"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          )}
+          <button onClick={() => setSidebarOpen(false)} className="lg:hidden p-1 text-stone-400 hover:text-stone-700">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Minimized Desktop Icon Rail */}
+        {sidebarCollapsed ? (
+          <div className="hidden lg:flex flex-col items-center gap-2 py-3 flex-1">
+            <button
+              onClick={() => setSidebarCollapsed(false)}
+              className="p-2.5 rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+              title="Expand sidebar"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+            <button
+              onClick={startNewChat}
+              className="p-2.5 rounded-xl bg-stone-900 hover:bg-orange-500 text-white shadow-xs transition"
+              title="New Chat"
+            >
+              <PlusCircle className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => { setSidebarTab('chats'); setSidebarCollapsed(false); }}
+              className="p-2.5 rounded-xl text-stone-600 hover:bg-stone-100"
+              title="Chats"
+            >
+              <MessageSquare className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => { setSidebarTab('orders'); setSidebarCollapsed(false); }}
+              className="p-2.5 rounded-xl text-stone-600 hover:bg-stone-100"
+              title="Orders"
+            >
+              <History className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => { setDrawerTab('group'); setDrawerOpen(true); }}
+              className="tw-press p-2.5 rounded-xl text-stone-600 hover:bg-orange-50 hover:text-orange-600 cursor-pointer"
+              title="Group Order"
+            >
+              <Users className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => setShowMcpModal(true)}
+              className="tw-press p-2.5 rounded-xl text-orange-600 hover:bg-orange-50 cursor-pointer"
+              title="Copy MCP Setup"
+            >
+              <Plug className="h-4 w-4" />
+            </button>
+            <div className="mt-auto">
+              <button onClick={() => setShowSettings(true)} title="Settings & Profile">
+                <CityAvatar city={user.city} diet={user.diet} name={user.name} size="sm" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="p-3">
+              <button
+                onClick={startNewChat}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-stone-900 hover:bg-orange-500 text-white py-2 text-xs font-bold transition shadow-xs"
+              >
+                <PlusCircle className="h-3.5 w-3.5" /> New Chat
+              </button>
+            </div>
+
+            <div className="px-3 pb-2">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 border border-stone-200">
+                <button
+                  onClick={() => setSidebarTab('chats')}
+                  className={`py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition ${
+                    sidebarTab === 'chats' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  <MessageSquare className="h-3 w-3" /> Chats
+                </button>
+                <button
+                  onClick={() => setSidebarTab('orders')}
+                  className={`py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition ${
+                    sidebarTab === 'orders' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  <History className="h-3 w-3" /> Orders
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1.5">
+              {sidebarTab === 'chats' ? (
+                threads.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => { setActiveThreadId(t.id); setSidebarOpen(false); }}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium truncate transition ${
+                      t.id === activeThread.id
+                        ? 'bg-orange-50 text-orange-800 border border-orange-200 font-semibold'
+                        : 'text-stone-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    {t.title}
+                  </button>
+                ))
+              ) : orders.length === 0 ? (
+                <p className="text-xs text-stone-400 text-center py-8">No past orders yet.</p>
+              ) : (
+                orders.map((o) => (
+                  <div key={o.order_id} className="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-stone-900 truncate">{o.restaurant_name}</span>
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
+                        o.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : o.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-700' : 'bg-orange-100 text-orange-700'
+                      }`}>
+                        {o.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-stone-500">₹{o.total} · {o.items.map((i) => `${i.quantity}x ${i.dish_name}`).join(', ')}</div>
+                    <button
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        sendMessage(`Reorder ${o.items[0]?.dish_name || 'my last order'} from ${o.restaurant_name}`);
+                      }}
+                      className="text-[10px] font-bold text-orange-600 hover:underline"
+                    >
+                      Order again
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="p-3 border-t border-stone-200 bg-stone-50/70 space-y-2">
+              <button
+                onClick={() => { setDrawerTab('group'); setDrawerOpen(true); }}
+                className="tw-press w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white hover:border-orange-300 hover:bg-orange-50/60 py-1.5 text-xs font-bold text-stone-800 cursor-pointer"
+              >
+                <Users className="h-3.5 w-3.5 text-orange-500" /> Group Order
+              </button>
+              <button
+                onClick={() => setShowMcpModal(true)}
+                className="tw-press w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 py-1.5 text-xs font-bold text-orange-700 cursor-pointer"
+              >
+                <Plug className="h-3.5 w-3.5" /> Copy MCP Setup
+              </button>
+              <button
+                onClick={() => setShowSettings(true)}
+                className="w-full flex items-center gap-2.5 rounded-xl p-2 hover:bg-white border border-transparent hover:border-stone-200 transition text-left"
+              >
+                <CityAvatar city={user.city} diet={user.diet} name={user.name} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-bold text-stone-900 truncate">{user.name}</div>
+                  <div className="text-[10px] text-stone-500 truncate">
+                    {user.diet.toUpperCase()} · {user.allergens.length ? `No ${user.allergens.join(', ')}` : 'No allergies'}
+                  </div>
+                </div>
+                <Settings className="h-4 w-4 text-stone-400 shrink-0" />
+              </button>
+            </div>
+          </>
+        )}
+      </aside>
+
+      {/* Main Column: ZERO top bar, only floating icons + scrollable chat + sticky/centered composer */}
+      <div className="relative flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+        {/* Floating Corner Icons */}
+        <button
+          onClick={() => setSidebarOpen(true)}
+          className="tw-press lg:hidden fixed top-3 left-3 z-30 h-10 w-10 rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 hover:border-orange-300 shadow-md flex items-center justify-center text-stone-700 cursor-pointer"
+          aria-label="Open menu"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        <div className="fixed top-3 right-3 sm:right-5 z-30 flex items-center gap-2">
+          <button
+            onClick={() => { setDrawerTab('group'); setDrawerOpen(true); }}
+            className="tw-press inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 hover:border-orange-400 shadow-md hover:shadow-lg px-3.5 h-10 text-xs font-bold text-stone-900 cursor-pointer"
+            aria-label="Open group order"
+          >
+            <Users className="h-4 w-4 text-orange-500" />
+            <span className="hidden sm:inline">Group Order</span>
+          </button>
+
+          <button
+            onClick={() => { setDrawerTab('cart'); setDrawerOpen(true); }}
+            className="tw-press inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 hover:border-orange-400 shadow-md hover:shadow-lg px-3.5 h-10 text-xs font-bold text-stone-900 cursor-pointer"
+            aria-label="Open basket"
+          >
+            <ShoppingBag className="h-4 w-4 text-orange-500" />
+            <span className="hidden sm:inline">Basket</span>
+            {(cart?.item_count || 0) > 0 && (
+              <span className="h-5 min-w-5 px-1 rounded-full bg-orange-500 text-white text-[10px] font-black flex items-center justify-center animate-bubble-pop">
+                {cart?.item_count}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Floating Dynamic Active Order Delivery Pill (auto-minimizes while typing) */}
+        {activeOrder && (
+          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-8.5rem)] max-w-md pointer-events-auto">
+            <button
+              type="button"
+              onClick={() => setBannerExpandedManual((v) => !v)}
+              className={`w-full rounded-full sm:rounded-2xl border border-orange-200 bg-white/95 backdrop-blur shadow-lg text-left transition-all ${
+                isBannerCompact ? 'px-3 py-1.5 flex items-center justify-between gap-2' : 'px-3.5 py-2.5 rounded-2xl'
+              }`}
+            >
+              {isBannerCompact ? (
+                <>
+                  <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
+                    <img src="/assets/genie-lamp.png" alt="Order live" className="h-5 w-5 object-contain animate-lamp shrink-0" />
+                    <span className="font-bold text-stone-900 truncate">{activeOrder.restaurant_name}</span>
+                    <span className="text-orange-600 font-semibold shrink-0">{activeOrder.status.replace(/_/g, ' ')}</span>
+                  </div>
+                  <ChevronDown className="h-3.5 w-3.5 text-stone-400 shrink-0" />
+                </>
+              ) : (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs min-w-0">
+                      <img src="/assets/genie-lamp.png" alt="Order live" className="h-6 w-6 object-contain animate-lamp shrink-0" />
+                      <span className="font-bold text-stone-900 truncate">{activeOrder.restaurant_name}</span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 shrink-0">
+                        {activeOrder.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 text-[11px] text-stone-500 shrink-0">
+                      <span>~{activeOrder.eta_minutes}m</span>
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1 mt-2">
+                    {ORDER_STEPS.map((s, idx) => (
+                      <div key={s} className={`h-1.5 rounded-full ${idx <= activeStepIdx ? 'bg-emerald-500' : 'bg-stone-200'}`} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Unconfirmed Allergens Notice */}
+        {!user.allergens_confirmed && (
+          <div className="shrink-0 bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-amber-800 flex items-center justify-center gap-2 z-10">
+            <AlertTriangle className="h-3.5 w-3.5" />
+            <span>Please confirm your food allergies before ordering.</span>
+            <a href="/onboarding/allergens" className="underline font-bold text-amber-900">Confirm</a>
+          </div>
+        )}
+
+        {/* Unified animated chat shell: hero collapses smoothly & SAME composer glides to bottom */}
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          {/* Scrollable Messages Area (smoothly takes full height after first message) */}
+          <main
+            className={`min-h-0 overflow-y-auto px-3 sm:px-5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isNewChat
+                ? 'flex-[0.0001] opacity-0 pointer-events-none pt-0 pb-0'
+                : 'flex-1 opacity-100 pt-16 pb-4'
+            }`}
+          >
+            <div className="max-w-3xl mx-auto space-y-5">
+              {messages.map((m) => (
+                <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+                  {m.role === 'assistant' && (m.activity || (m.toolCalls && m.toolCalls.length > 0)) && (
+                    <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} streaming={m.streaming} />
+                  )}
+
+                  {(m.content || m.streaming) && (() => {
+                    const liveTool = m.role === 'assistant'
+                      ? [...(m.toolCalls || [])].reverse().find((t) => t.status === 'running')
+                      : undefined;
+                    const liveLabel = liveTool?.label
+                      ? `${liveTool.label}...`
+                      : undefined;
+                    return (
+                      <div
+                        className={`max-w-[90%] sm:max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs animate-bubble-pop ${
+                          m.role === 'user'
+                            ? 'bg-orange-500 text-white font-medium rounded-br-sm whitespace-pre-wrap'
+                            : `bg-white text-stone-900 border border-stone-200 rounded-bl-sm ${m.streaming && m.content ? 'typing-caret' : ''}`
+                        }`}
+                      >
+                        {m.role === 'assistant' ? (
+                          m.content ? (
+                            <RichText content={m.content} />
+                          ) : m.streaming ? (
+                            <ThinkingStatus liveTool={liveTool?.tool} liveLabel={liveLabel} />
+                          ) : null
+                        ) : (
+                          m.content
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {m.role === 'assistant' && m.elicitation && (
+                    <ElicitationCard
+                      token={token}
+                      prompt={m.elicitation}
+                      onProfileUpdated={(u) => setUser(u)}
+                      onRetryConfirm={(p) =>
+                        sendMessage(
+                          p.confirmation_id
+                            ? `I have approved confirmation ${p.confirmation_id}. Please place the order now.`
+                            : 'I have approved the order. Please place it now.',
+                        )
+                      }
+                    />
+                  )}
+
+                  {m.role === 'assistant' && m.cards && (
+                    <CardCarousels
+                      cards={m.cards}
+                      onExploreRestaurant={handleExploreRestaurant}
+                      onQuickAddDish={handleQuickAddDish}
+                      onConfirmPreview={(p, hv) => handlePlaceOrder(p, hv)}
+                    />
+                  )}
+                </div>
+              ))}
+              <div ref={chatEndRef} />
+            </div>
+          </main>
+
+          {/* Animated Hero Spacer above Composer on New Chat */}
+          <div
+            className={`flex flex-col items-center justify-end px-4 text-center overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isNewChat
+                ? 'flex-1 opacity-100 translate-y-0 scale-100 pb-6'
+                : 'flex-[0.0001] max-h-0 opacity-0 -translate-y-6 scale-95 pb-0 pointer-events-none'
+            }`}
+          >
+            <img
+              src="/assets/genie-lamp.png"
+              alt="Twiggy Genie lamp"
+              className="h-36 sm:h-44 object-contain animate-float"
+            />
+            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-stone-900 mt-1">
+              What are we eating, <span className="text-orange-500">{user.name.split(' ')[0]}</span>?
+            </h1>
+            <p className="text-sm sm:text-base text-stone-500 mt-2 max-w-md">
+              {user.city} · {user.diet.toUpperCase()}
+              {user.allergens.length > 0 ? ` · No ${user.allergens.join(', ')}` : ' · No allergies'}
+            </p>
+          </div>
+
+          {/* ONE Persistent Composer that smoothly glides from Center to Sticky Bottom */}
+          <footer className="shrink-0 bg-gradient-to-t from-stone-50 via-stone-50/95 to-transparent px-3 sm:px-5 pt-2 pb-3 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]">
+            {composerForm}
+          </footer>
+
+          {/* Animated Suggestions & Quick Prompts below Composer on New Chat */}
+          <div
+            className={`flex flex-col items-center px-4 text-center overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isNewChat
+                ? 'flex-1 opacity-100 translate-y-0 pt-3'
+                : 'flex-[0.0001] max-h-0 opacity-0 translate-y-6 pt-0 pointer-events-none'
+            }`}
+          >
+            {suggestions && (
+              <button
+                onClick={() => sendMessage(`Find ${suggestions.suggestions[0]?.dish_name || 'something warm'} in ${user.city}`)}
+                className="tw-press inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 py-2 text-[13px] font-semibold text-orange-800 cursor-pointer"
+              >
+                <CloudSun className="h-4 w-4 text-orange-500" /> {suggestions.reason}
+              </button>
+            )}
+
+            <div className="mt-4 flex flex-wrap justify-center gap-2 max-w-xl">
+              {quickPrompts.map((qp, idx) => (
+                <button
+                  key={qp}
+                  style={{ animationDelay: `${idx * 55}ms` }}
+                  onClick={() => sendMessage(qp)}
+                  className="tw-press animate-step-in inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/95 hover:border-orange-400 hover:bg-orange-50 hover:shadow-md px-4 py-2 text-[13px] font-semibold text-stone-700 shadow-xs cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-orange-500" /> {qp}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Drawers & Modals */}
+      {drawerOpen && (
+        <CartGroupDrawer
+          token={token}
+          user={user}
+          cart={cart}
+          preview={preview}
+          initialTab={drawerTab}
+          initialJoinCode={initialJoinCode}
+          onClose={() => setDrawerOpen(false)}
+          onUpdateQty={updateQty}
+          onPreview={handlePreview}
+          onPlaceOrder={(hv) => handlePlaceOrder(preview, hv)}
+          onOrderPlaced={() => refreshAll(token)}
+          cartError={cartError}
+        />
+      )}
+
+      {showMcpModal && <McpSetupModal token={token} onClose={() => setShowMcpModal(false)} />}
+      {showSettings && (
+        <SettingsModal
+          token={token}
+          user={user}
+          onUpdated={setUser}
+          onOpenMcp={() => setShowMcpModal(true)}
+          onLogout={handleLogout}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+    </div>
+  );
+}
