@@ -409,9 +409,57 @@ export default function App() {
     }
   };
 
+  const handleUpdatePreviewQty = async (messageId: string, dishId: string, nextQty: number) => {
+    if (!token) return;
+    setCartError('');
+    try {
+      const updated =
+        nextQty <= 0
+          ? await apiFetch<Cart>(`/api/cart/items/${dishId}`, { method: 'DELETE' }, token)
+          : await apiFetch<Cart>(
+              `/api/cart/items/${dishId}`,
+              { method: 'PATCH', body: JSON.stringify({ quantity: nextQty }) },
+              token,
+            );
+      setCart(updated);
+      if ((updated.item_count || 0) <= 0) {
+        setPreview(null);
+        mutateThreadMessages(activeThreadId, (prev) =>
+          prev.map((msg) =>
+            msg.id === messageId && msg.cards ? { ...msg, cards: { ...msg.cards, preview: null } } : msg,
+          ),
+        );
+        return;
+      }
+      const refreshed = await apiFetch<OrderPreview>(
+        '/api/orders/preview',
+        { method: 'POST', body: JSON.stringify({}) },
+        token,
+      );
+      setPreview(refreshed);
+      mutateThreadMessages(activeThreadId, (prev) =>
+        prev.map((msg) =>
+          msg.id === messageId && msg.cards ? { ...msg, cards: { ...msg.cards, preview: refreshed } } : msg,
+        ),
+      );
+    } catch (err) {
+      setCartError(err instanceof Error ? err.message : 'Could not update order');
+      setDrawerTab('cart');
+      setDrawerOpen(true);
+    }
+  };
+
   const cartQuantities: Record<string, number> = {};
   for (const it of cart?.items || []) {
     cartQuantities[it.dish_id] = it.quantity;
+  }
+
+  let latestPreviewMsgId: string | null = null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.cards?.preview) {
+      latestPreviewMsgId = messages[i].id;
+      break;
+    }
   }
 
   const handleExploreRestaurant = (r: RestaurantCard) => {
@@ -476,7 +524,7 @@ export default function App() {
     const list = valid
       .map((it) => (it.quantity && it.quantity > 1 ? `${it.quantity}x ${it.dish_name}` : it.dish_name))
       .join(', ');
-    return `Reorder ${list} from ${o.restaurant_name}`;
+    return `Reorder - ${list} from ${o.restaurant_name}`;
   };
 
   const composerForm = (
@@ -906,9 +954,11 @@ export default function App() {
                         <CardCarousels
                           cards={m.cards}
                           cartQuantities={cartQuantities}
+                          isLatestPreview={m.id === latestPreviewMsgId}
                           onExploreRestaurant={handleExploreRestaurant}
                           onQuickAddDish={handleQuickAddDish}
                           onUpdateDishQty={handleUpdateDishQty}
+                          onUpdatePreviewQty={(dishId, nextQty) => handleUpdatePreviewQty(m.id, dishId, nextQty)}
                           onConfirmPreview={(p, hv) => handlePlaceOrder(p, hv)}
                         />
                       )}
