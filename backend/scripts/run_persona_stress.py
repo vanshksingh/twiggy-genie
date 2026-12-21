@@ -361,7 +361,7 @@ def run_concurrent_feature_smoke(api_base: str) -> dict[str, Any]:
             statuses = list(pool.map(_add_group, [h_host, h_friend, h_host, h_friend]))
         if not all(s == 200 for s in statuses):
             errors.append(f"Group add status error: {statuses}")
-        grp_state = client.get(f"{api_base}/api/groups/{code}").json()
+        grp_state = client.get(f"{api_base}/api/groups/{code}", headers=h_host).json()
         log("B3:GROUP", f"invite={code} items={len(grp_state['items'])} participants={len(grp_state['participants'])} total=Rs.{grp_state['total']}")
 
         # 2. Place order -> G2 exp-decay prefs + G3 SSE stream
