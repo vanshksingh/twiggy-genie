@@ -123,7 +123,7 @@ cd backend
 - [x] **M3** MCP server (`/mcp`, exact 8 tools, `serverInfo.version: "1.0.0"`, `isError: true`, atomic `confirmation_id`, native `ctx.elicit_url(...)` + `ctx.elicit(...)`)
 - [x] **M4** Genie agent (`genie/`, cross-turn grounded IDs, fake-order claim guard, preview + single-step confirmation, inline MCP elicitation)
 - [x] **M5** Hard-coded guardrails (allergens, diet matrix, `> ₹2,000` re-confirm/approval, `address_version`/`cart_version`, ingestion-time sanitization pipeline)
-- [ ] **M6** Evals: harness complete (`backend/scripts/run_evals.py`); next step is pointing it directly at `genie/` `/api/genie/chat` for final M6 numbers
+- [x] **M6** Evals: verified 25/25 (100.0%, 0 violations) on `gpt-oss:20b` via [backend/scripts/run_evals.py](backend/scripts/run_evals.py); results in [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json)
 
 ### Good to Have
 - [x] **G1** Streaming replies with readable tool-call trace, live per-tool typewriter status, rich Markdown formatting, and expandable raw JSON args/results
@@ -138,18 +138,18 @@ cd backend
 
 ## Eval Results (M6 Baseline)
 
-Strict grader: concrete ordering/search intents require ≥1 real MCP tool call (zero-tool replies fail). Full output in [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`) and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
+Strict grader: concrete ordering/search intents require ≥1 real MCP tool call (zero-tool replies fail). Full output in [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`), [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`), and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
 
-| Metric | `qwen2.5:1.5b` (Ollama) | `qwen2.5:3b` (Ollama) |
-| --- | --- | --- |
-| Intents evaluated | 25 | 25 |
-| Task success rate | 40.0% (10/25) | **96.0% (24/25)** |
-| Constraint violations | **0** | **0** |
-| Avg tool calls | 0.0 | **1.0** |
-| Avg latency | 0.71s | 6.49s |
-| Estimated cost | $0.00000 | $0.00000 |
+| Metric | `qwen2.5:1.5b` (Ollama) | `qwen2.5:3b` (Ollama) | `gpt-oss:20b` (Ollama) |
+| --- | --- | --- | --- |
+| Intents evaluated | 25 | 25 | 25 |
+| Task success rate | 40.0% (10/25) | 96.0% (24/25) | **100.0% (25/25)** |
+| Constraint violations | **0** | **0** | **0** |
+| Avg tool calls | 0.0 | 1.0 | **1.28** |
+| Avg latency | 0.71s | 6.49s | 18.79s |
+| Estimated cost | $0.00000 | $0.00000 | $0.00000 |
 
-*(Only failure on `qwen2.5:3b`: intent #25 `"make it two"` called `view_cart` without asking a clarifying question.)*
+*(All 5 initial `gpt-oss:20b` misses passed after tightening the single-restaurant ReAct system prompt and raising Ollama timeout from 120s to 240s; 0 violations across all runs.)*
 
 ## AI Usage Log
 

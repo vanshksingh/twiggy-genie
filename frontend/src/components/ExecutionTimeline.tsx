@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { ActivityUpdate, ToolTraceItem } from '../types';
+import { ThinkingStatus } from './ThinkingStatus';
 
 const LABEL_FALLBACK: Record<string, string> = {
   search_restaurants: 'Searching restaurants',
@@ -39,7 +40,7 @@ function TraceStep({ item, index, isLast }: { item: ToolTraceItem; index: number
       </div>
 
       <div
-        className={`flex-1 min-w-0 mb-2 rounded-xl border transition-all ${
+        className={`flex-1 min-w-0 mb-2 rounded-xl border transition-colors ${
           status === 'running'
             ? 'border-orange-300 bg-orange-50/70'
             : status === 'failed'
@@ -50,7 +51,7 @@ function TraceStep({ item, index, isLast }: { item: ToolTraceItem; index: number
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="w-full px-3 py-2 text-left flex items-start justify-between gap-2"
+          className="w-full px-3 py-2 text-left flex items-start justify-between gap-2 cursor-pointer"
         >
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -76,7 +77,7 @@ function TraceStep({ item, index, isLast }: { item: ToolTraceItem; index: number
           </div>
           <div className="flex items-center gap-1 text-[10px] text-stone-400 shrink-0 mt-0.5">
             {status !== 'running' && <span>{item.duration_ms}ms</span>}
-            {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
           </div>
         </button>
 
@@ -119,60 +120,47 @@ export function ExecutionTimeline({ activity, toolCalls, streaming }: ExecutionT
   const [traceOpen, setTraceOpen] = useState(false);
   const runningTool = [...toolCalls].reverse().find((t) => t.status === 'running');
   const hasRunning = Boolean(streaming || runningTool);
-  const showPanel = hasRunning || traceOpen;
+  const hasTools = toolCalls.length > 0;
+  const totalMs = toolCalls.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
 
-  if (!activity && toolCalls.length === 0) return null;
-
-  const liveHeadline = runningTool
-    ? `${runningTool.label || LABEL_FALLBACK[runningTool.tool] || runningTool.tool}...`
-    : activity?.title
-      ? activity.title
-      : 'Genie is working...';
+  if (!hasRunning && !hasTools && !activity) return null;
 
   return (
-    <div className="w-full max-w-[92%] mb-2 rounded-2xl border border-stone-200 bg-white shadow-xs overflow-hidden animate-step-in">
+    <div className="w-full mb-1.5">
+      {/* Compact ChatGPT-style clickable status line */}
       <button
         type="button"
-        onClick={() => setTraceOpen((o) => !o)}
-        className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left transition cursor-pointer ${
-          hasRunning ? 'bg-gradient-to-r from-orange-50 via-amber-50/70 to-orange-50' : 'bg-stone-50/80 hover:bg-stone-100/80'
+        onClick={() => hasTools && setTraceOpen((o) => !o)}
+        className={`group inline-flex items-center gap-1.5 rounded-lg py-1 px-1 -ml-1 text-[13px] transition-colors ${
+          hasTools ? 'cursor-pointer hover:bg-stone-100/90' : 'cursor-default'
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <img
-            src="/assets/genie-lamp.png"
-            alt="Genie lamp"
-            className={`h-7 w-7 object-contain shrink-0 ${hasRunning ? 'animate-lamp-sway' : 'opacity-85'}`}
+        {hasRunning ? (
+          <ThinkingStatus
+            liveTool={runningTool?.tool}
+            liveLabel={runningTool?.label ? `${runningTool.label}...` : activity?.title}
+            hideIcon
           />
-          <div className="min-w-0">
-            <div
-              key={hasRunning ? liveHeadline : `done_${toolCalls.length}`}
-              className="text-[13px] font-bold text-stone-900 truncate animate-step-in"
-            >
-              {hasRunning
-                ? liveHeadline
-                : toolCalls.length === 0
-                  ? 'Answered directly'
-                  : `Trace · ${toolCalls.length} step${toolCalls.length === 1 ? '' : 's'}`}
-            </div>
-            {activity && (
-              <div className="text-[11px] text-stone-500 truncate">
-                {runningTool ? runningTool.summary || activity.detail : activity.detail}
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">
-            {hasRunning ? 'Live' : showPanel ? 'Hide' : 'Trace'}
+        ) : (
+          <span className="font-semibold text-stone-500 group-hover:text-stone-800 transition-colors">
+            {hasTools
+              ? `Done in ${toolCalls.length} step${toolCalls.length === 1 ? '' : 's'}${totalMs > 0 ? ` · ${(totalMs / 1000).toFixed(1)}s` : ''}`
+              : 'Answered directly'}
           </span>
-          {showPanel ? <ChevronUp className="h-3.5 w-3.5 text-stone-400" /> : <ChevronDown className="h-3.5 w-3.5 text-stone-400" />}
-        </div>
+        )}
+        {hasTools && (
+          <ChevronRight
+            className={`h-3.5 w-3.5 text-stone-400 group-hover:text-stone-700 transition-transform duration-200 ${
+              traceOpen ? 'rotate-90' : ''
+            }`}
+          />
+        )}
       </button>
 
-      <div className="tw-accordion" data-open={showPanel && toolCalls.length > 0}>
+      {/* Collapsible vertical tool trace (smooth grid-row accordion) */}
+      <div className="tw-accordion" data-open={traceOpen && hasTools}>
         <div>
-          <div className="px-3.5 pt-3 pb-1 border-t border-stone-100">
+          <div className="mt-1.5 pl-2.5 border-l-2 border-stone-200/90 space-y-0.5 pt-1 pb-1">
             {toolCalls.map((tc, i) => (
               <TraceStep key={tc.call_id || `${tc.tool}_${i}`} item={tc} index={i} isLast={i === toolCalls.length - 1} />
             ))}

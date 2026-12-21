@@ -28,7 +28,6 @@ import { ExecutionTimeline } from './components/ExecutionTimeline';
 import { McpSetupModal } from './components/McpSetupModal';
 import { RichText } from './components/RichText';
 import { SettingsModal } from './components/SettingsModal';
-import { ThinkingStatus } from './components/ThinkingStatus';
 import {
   ActivityUpdate,
   CardBundle,
@@ -689,65 +688,64 @@ export default function App() {
             }`}
           >
             <div className="max-w-3xl mx-auto space-y-5">
-              {messages.map((m) => (
-                <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-                  {m.role === 'assistant' && (m.activity || (m.toolCalls && m.toolCalls.length > 0)) && (
-                    <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} streaming={m.streaming} />
-                  )}
+              {messages.map((m) =>
+                m.role === 'user' ? (
+                  <div key={m.id} className="flex flex-col items-end">
+                    <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs animate-bubble-pop bg-orange-500 text-white font-medium rounded-br-sm whitespace-pre-wrap">
+                      {m.content}
+                    </div>
+                  </div>
+                ) : (
+                  <div key={m.id} className="flex items-start gap-3 animate-step-in">
+                    {/* Genie lamp icon moved OUTSIDE as a clean assistant avatar */}
+                    <div className="mt-0.5 h-8 w-8 rounded-xl bg-white border border-orange-200/80 shadow-xs flex items-center justify-center shrink-0">
+                      <img
+                        src="/assets/genie-lamp.png"
+                        alt="Genie"
+                        className={`h-6 w-6 object-contain ${m.streaming ? 'animate-lamp-sway' : ''}`}
+                      />
+                    </div>
 
-                  {(m.content || m.streaming) && (() => {
-                    const liveTool = m.role === 'assistant'
-                      ? [...(m.toolCalls || [])].reverse().find((t) => t.status === 'running')
-                      : undefined;
-                    const liveLabel = liveTool?.label
-                      ? `${liveTool.label}...`
-                      : undefined;
-                    return (
-                      <div
-                        className={`max-w-[90%] sm:max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs animate-bubble-pop ${
-                          m.role === 'user'
-                            ? 'bg-orange-500 text-white font-medium rounded-br-sm whitespace-pre-wrap'
-                            : `bg-white text-stone-900 border border-stone-200 rounded-bl-sm ${m.streaming && m.content ? 'typing-caret' : ''}`
-                        }`}
-                      >
-                        {m.role === 'assistant' ? (
-                          m.content ? (
-                            <RichText content={m.content} />
-                          ) : m.streaming ? (
-                            <ThinkingStatus liveTool={liveTool?.tool} liveLabel={liveLabel} />
-                          ) : null
-                        ) : (
-                          m.content
-                        )}
-                      </div>
-                    );
-                  })()}
+                    <div className="flex-1 min-w-0 flex flex-col items-start">
+                      <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} streaming={m.streaming} />
 
-                  {m.role === 'assistant' && m.elicitation && (
-                    <ElicitationCard
-                      token={token}
-                      prompt={m.elicitation}
-                      onProfileUpdated={(u) => setUser(u)}
-                      onRetryConfirm={(p) =>
-                        sendMessage(
-                          p.confirmation_id
-                            ? `I have approved confirmation ${p.confirmation_id}. Please place the order now.`
-                            : 'I have approved the order. Please place it now.',
-                        )
-                      }
-                    />
-                  )}
+                      {m.content && (
+                        <div
+                          className={`max-w-[95%] sm:max-w-[92%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs bg-white text-stone-900 border border-stone-200 rounded-tl-sm animate-bubble-pop ${
+                            m.streaming ? 'typing-caret' : ''
+                          }`}
+                        >
+                          <RichText content={m.content} />
+                        </div>
+                      )}
 
-                  {m.role === 'assistant' && m.cards && (
-                    <CardCarousels
-                      cards={m.cards}
-                      onExploreRestaurant={handleExploreRestaurant}
-                      onQuickAddDish={handleQuickAddDish}
-                      onConfirmPreview={(p, hv) => handlePlaceOrder(p, hv)}
-                    />
-                  )}
-                </div>
-              ))}
+                      {m.elicitation && (
+                        <ElicitationCard
+                          token={token}
+                          prompt={m.elicitation}
+                          onProfileUpdated={(u) => setUser(u)}
+                          onRetryConfirm={(p) =>
+                            sendMessage(
+                              p.confirmation_id
+                                ? `I have approved confirmation ${p.confirmation_id}. Please place the order now.`
+                                : 'I have approved the order. Please place it now.',
+                            )
+                          }
+                        />
+                      )}
+
+                      {m.cards && (
+                        <CardCarousels
+                          cards={m.cards}
+                          onExploreRestaurant={handleExploreRestaurant}
+                          onQuickAddDish={handleQuickAddDish}
+                          onConfirmPreview={(p, hv) => handlePlaceOrder(p, hv)}
+                        />
+                      )}
+                    </div>
+                  </div>
+                ),
+              )}
               <div ref={chatEndRef} />
             </div>
           </main>

@@ -62,9 +62,11 @@ function poolFor(tool?: string, fallbackLabel?: string): string[] {
 export function ThinkingStatus({
   liveTool,
   liveLabel,
+  hideIcon = false,
 }: {
   liveTool?: string;
   liveLabel?: string;
+  hideIcon?: boolean;
 }) {
   // What is currently being typed/deleted on screen (never swapped mid-animation)
   const [shownPoolKey, setShownPoolKey] = useState<string>(liveTool || liveLabel || '__idle__');
@@ -128,15 +130,17 @@ export function ThinkingStatus({
   const visible = shownText.slice(0, charCount);
 
   return (
-    <div className="inline-flex items-center gap-2.5">
-      <img
-        src="/assets/genie-lamp.png"
-        alt="Genie working"
-        className="h-6 w-6 object-contain shrink-0 animate-lamp-sway"
-      />
-      <span className="text-[15px] font-medium text-stone-600 typing-caret min-h-[1.5rem] inline-flex items-center">
+    <span className="inline-flex items-center gap-2">
+      {!hideIcon && (
+        <img
+          src="/assets/genie-lamp.png"
+          alt="Genie working"
+          className="h-5 w-5 object-contain shrink-0 animate-lamp-sway"
+        />
+      )}
+      <span className="text-[13.5px] font-semibold text-stone-600 typing-caret min-h-[1.35rem] inline-flex items-center">
         {visible}
       </span>
-    </div>
+    </span>
   );
 }
