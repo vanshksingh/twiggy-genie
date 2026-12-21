@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     confirmation_ttl_seconds: int = 300
     high_value_order_threshold: int = 2000
-    delivery_fee_rupees: int = 30
+    delivery_fee_rupees: int = 0
     order_step_seconds: int = 15
 
     # Human approval & MCP URL-mode elicitation settings:

@@ -921,31 +921,51 @@ export default function App() {
 
           {/* Animated Suggestions & Quick Prompts below Composer on New Chat */}
           <div
-            className={`flex flex-col items-center px-4 text-center overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isNewChat
+            className={`flex flex-col items-center px-4 sm:px-8 text-center overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isNewChat
               ? 'flex-1 opacity-100 translate-y-0 pt-3'
               : 'flex-[0.0001] max-h-0 opacity-0 translate-y-6 pt-0 pointer-events-none'
               }`}
           >
-            {suggestions && (
-              <button
-                onClick={() => sendMessage(`Find ${suggestions.suggestions[0]?.dish_name || 'something warm'} in ${user.city}`)}
-                className="tw-press inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 py-2 text-[13px] font-semibold text-orange-800 cursor-pointer"
-              >
-                <CloudSun className="h-4 w-4 text-orange-500" /> {suggestions.reason}
-              </button>
-            )}
+            <div className="w-full max-w-4xl flex flex-col items-center gap-2.5">
+              {/* Level 1: Live weather / time suggestion */}
+              {suggestions && (
+                <div className="flex justify-center w-full">
+                  <button
+                    onClick={() => sendMessage(`Find ${suggestions.suggestions[0]?.dish_name || 'something warm'} in ${user.city}`)}
+                    className="tw-press inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 py-2 text-[13px] font-semibold text-orange-800 cursor-pointer"
+                  >
+                    <CloudSun className="h-4 w-4 shrink-0 text-orange-500" /> {suggestions.reason}
+                  </button>
+                </div>
+              )}
 
-            <div className="mt-4 flex flex-wrap justify-center gap-2 max-w-xl">
-              {quickPrompts.map((qp, idx) => (
-                <button
-                  key={qp}
-                  style={{ animationDelay: `${idx * 55}ms` }}
-                  onClick={() => sendMessage(qp)}
-                  className="tw-press animate-step-in inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/95 hover:border-orange-400 hover:bg-orange-50 hover:shadow-md px-4 py-2 text-[13px] font-semibold text-stone-700 shadow-xs cursor-pointer"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-orange-500" /> {qp}
-                </button>
-              ))}
+              {/* Level 2: Personalized usual & Hinglish quick picks */}
+              <div className="flex flex-wrap lg:flex-nowrap justify-center gap-2.5 w-full">
+                {quickPrompts.slice(0, 2).map((qp, idx) => (
+                  <button
+                    key={qp}
+                    style={{ animationDelay: `${idx * 55}ms` }}
+                    onClick={() => sendMessage(qp)}
+                    className="tw-press animate-step-in inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/95 hover:border-orange-400 hover:bg-orange-50 hover:shadow-md px-4 py-2 text-[13px] font-semibold text-stone-700 shadow-xs cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-orange-500" /> {qp}
+                  </button>
+                ))}
+              </div>
+
+              {/* Level 3: Quick discovery & open-ended prompts */}
+              <div className="flex flex-wrap lg:flex-nowrap justify-center gap-2.5 w-full">
+                {quickPrompts.slice(2).map((qp, idx) => (
+                  <button
+                    key={qp}
+                    style={{ animationDelay: `${(idx + 2) * 55}ms` }}
+                    onClick={() => sendMessage(qp)}
+                    className="tw-press animate-step-in inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/95 hover:border-orange-400 hover:bg-orange-50 hover:shadow-md px-4 py-2 text-[13px] font-semibold text-stone-700 shadow-xs cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-orange-500" /> {qp}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

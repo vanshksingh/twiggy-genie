@@ -181,9 +181,25 @@ cd backend
 - [x] **B3** Group orders via shared link (`group_orders`, `group_members`, `/api/groups/*`, server-side No Money Mode with live host toggle, shareable `?group=CODE` link, SSE updates, per-friend guardrails)
 - [x] **B4** Time-of-day / weather suggestions (`GET /api/suggestions`, Open-Meteo, `twiggy://suggestions`)
 
-## Eval Results (M6 Inline MCP Baseline, Intents 1-25)
+## Eval Results
 
-Note: these baseline numbers come from `backend/scripts/run_evals.py` (which runs its own inline orchestration loop against `POST /mcp`, not `genie/app/agent.py`). Use `backend/scripts/run_genie_eval.py` to evaluate the live Genie service directly, and treat intents 26-32 as held-out cases when comparing prompt changes. Full outputs: [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`), [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`), and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
+### 1. Live Decoupled Genie Agent (`backend/scripts/run_genie_eval.py`, All 32 Unique Intents)
+Runs directly against the real decoupled `genie/` service (`POST /api/genie/chat` -> `POST /mcp`, Ollama `gemma4:e4b`) and verifies backend cart/order state, diet/allergen safety, total budget (incl. delivery fee), clarifications, and fake-order claims. Full output: [backend/scripts/genie_eval_results.json](backend/scripts/genie_eval_results.json).
+
+| Split | Intents | Task Success | Constraint Violations | Avg Tool Calls | Avg Latency | Cost |
+| --- | --- | --- | --- | --- | --- | --- |
+| **All unique intents (1-32)** | 32 | **87.5% (28/32)** | **1** (`CART_MAX_TOTAL_EXCEEDED`) | **2.41** | 29.92s | $0.00000 |
+| Intents 1-25 | 25 | **92.0% (23/25)** | **0** | - | - | $0.00000 |
+| **Held-out intents (26-32)** | 7 | **71.4% (5/7)** | **1** | - | - | $0.00000 |
+
+- **Real failures surfaced (zero diet/allergen violations):**
+  - **#13, #20, #27** (`"a dessert under 150"`): asked for a restaurant/cuisine instead of immediately calling `search_restaurants` (`tools=0`).
+  - **#28** (`"a vegetarian dinner without dairy under 350"`): picked a `₹338` dish, and our own extra `₹30` delivery fee (not in the problem statement) pushed total to `₹368` (`CART_MAX_TOTAL_EXCEEDED`).
+- **Fix applied & re-tested (`4/4` pass, `0` violations):** Set `DELIVERY_FEE_RUPEES=0` to match the problem statement and updated `genie/app/agent.py` to search immediately on category/budget requests. Re-testing `#13, #20, #27, #28` passed all 4 (`#27` surfaced `Fruit Custard (Large)` and `Gulab Jamun` at `₹100`).
+
+### 2. Inline MCP Contract Baseline (`backend/scripts/run_evals.py`, Intents 1-25)
+
+Note: these earlier baseline numbers come from `backend/scripts/run_evals.py` (which runs its own inline orchestration loop against `POST /mcp`, not `genie/app/agent.py`). Full outputs: [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`), [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`), and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
 
 | Metric | `qwen2.5:1.5b` (Ollama) | `qwen2.5:3b` (Ollama) | `gpt-oss:20b` (Ollama) |
 | --- | --- | --- | --- |
