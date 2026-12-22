@@ -250,30 +250,54 @@ export default function App() {
   // Full-duplex OpenAI Realtime (WebRTC) calling all 8 Twiggy MCP tools directly (no Luna hop).
   const voiceCall = useRealtimeVoiceCall({
     token,
-    onUserTranscript: (text) => {
+    onUserItemCommitted: (itemId, previousItemId) => {
+      // Official OpenAI Realtime linked-list anchor using server item_id + previous_item_id.
+      finalizeCurrentVoiceBot();
       const tid = voiceThreadIdRef.current || activeThreadId;
       voiceThreadIdRef.current = tid;
-      const userMsg: ChatMessage = { id: `vu_${Date.now()}`, role: 'user', content: text };
-      const pendingBotId = voiceBotIdRef.current;
-      if (pendingBotId) {
-        // OpenAI sometimes sends assistant transcript delta slightly before user STT completes.
-        // Insert the user bubble right BEFORE the active assistant bubble so order stays natural.
+      mutateThreadMessages(tid, (prev) => {
+        if (prev.some((m) => m.id === itemId)) return prev;
+        const msg: ChatMessage = { id: itemId, role: 'user', content: '' };
+        if (previousItemId) {
+          const idx = prev.findIndex((m) => m.id === previousItemId);
+          if (idx >= 0) {
+            const next = [...prev];
+            next.splice(idx + 1, 0, msg);
+            return next;
+          }
+        }
+        return [...prev, msg];
+      });
+    },
+    onUserTranscriptDelta: (itemId, delta) => {
+      const tid = voiceThreadIdRef.current || activeThreadId;
+      mutateThreadMessages(tid, (prev) =>
+        prev.map((m) => (m.id === itemId ? { ...m, content: m.content + delta } : m)),
+      );
+    },
+    onUserTranscript: (text, itemId) => {
+      const tid = voiceThreadIdRef.current || activeThreadId;
+      voiceThreadIdRef.current = tid;
+      if (itemId) {
+        if (!text) {
+          mutateThreadMessages(tid, (prev) => prev.filter((m) => m.id !== itemId));
+          return;
+        }
         mutateThreadMessages(
           tid,
           (prev) => {
-            const idx = prev.findIndex((m) => m.id === pendingBotId);
-            if (idx >= 0) {
-              const next = [...prev];
-              next.splice(idx, 0, userMsg);
-              return next;
+            if (prev.some((m) => m.id === itemId)) {
+              return prev.map((m) => (m.id === itemId ? { ...m, content: text } : m));
             }
-            return [...prev, userMsg];
+            return [...prev, { id: itemId, role: 'user', content: text }];
           },
           text,
         );
-      } else {
-        mutateThreadMessages(tid, (prev) => [...prev, userMsg], text);
+        return;
       }
+      if (!text) return;
+      const userMsg: ChatMessage = { id: `vu_${Date.now()}`, role: 'user', content: text };
+      mutateThreadMessages(tid, (prev) => [...prev, userMsg], text);
     },
     onToolStart: (toolName, callId, args) => {
       const tid = voiceThreadIdRef.current || activeThreadId;
@@ -1466,11 +1490,13 @@ export default function App() {
                     <div className="flex-1 h-px bg-stone-200/80" />
                   </div>
                 ) : m.role === 'user' ? (
-                  <div key={m.id} className="flex flex-col items-end">
-                    <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs animate-bubble-pop bg-orange-500 text-white font-medium rounded-br-sm whitespace-pre-wrap">
-                      {m.content}
+                  m.content ? (
+                    <div key={m.id} className="flex flex-col items-end">
+                      <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs animate-bubble-pop bg-orange-500 text-white font-medium rounded-br-sm whitespace-pre-wrap">
+                        {m.content}
+                      </div>
                     </div>
-                  </div>
+                  ) : null
                 ) : (
                   <div key={m.id} className="flex items-start gap-3 animate-step-in">
                     {/* Goofy Genie mascot directly without a boxed frame */}

@@ -404,8 +404,11 @@ async def create_realtime_token(
             "audio": {
                 "input": {
                     "transcription": {
-                        "model": "whisper-1",
-                        "language": "en",
+                        "model": "gpt-4o-transcribe",
+                        "prompt": (
+                            "Transcribe in English or Romanized Hinglish using only the Latin alphabet. "
+                            "Never use Devanagari or Urdu script."
+                        ),
                     },
                     "turn_detection": {
                         "type": "semantic_vad",
