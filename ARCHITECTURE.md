@@ -92,6 +92,14 @@ In production, `genie` reaches `backend` over a **private Vercel Service Binding
 | `orders` | Placed orders with immutable item snapshots and deterministic lifecycle stage |
 | `group_orders` / `group_members` / `group_order_items` | Shared invite-code group carts, `hide_prices`, and per-friend safety checks |
 
+## Trade-offs
+
+- **Server-side confirmation vs. prompt-only checks:** Relying on prompts to confirm orders is easy to bypass through mistakes or prompt injections. Locking a short-lived snapshot on the server (`preview_order` -> `place_order`) adds one extra step, but guarantees single-use, tamper-proof ordering.
+- **Stateless `approval_url` fallback vs. native SSE elicitation:** Vercel serverless works best with stateless HTTP POST responses, which cannot hold open bidirectional server-to-client prompts. Returning a verified `approval_url` keeps compatibility with ChatGPT, MCP Inspector, and automated eval harnesses while enforcing the exact same human-approval rule.
+- **Zero delivery fee (`₹0`):** The problem statement does not specify a delivery charge, so removing our extra fee avoided unnecessary budget mismatches and kept totals strictly equal to dataset dish prices.
+- **Default `high_value_only` approval mode vs. `always`:** Normal orders flow cleanly through `preview_order` -> `place_order(confirmation_id)` for automated tests, while anything over `₹2,000` still requires explicit human approval through `/approve/{id}`.
+- **Neon Postgres in production vs. SQLite locally:** Local development and tests stay zero-config with SQLite, while production uses Neon Postgres for durable carts, orders, and tokens across cold starts.
+
 ## Known Notes
 
 - **Stateless MCP & elicitation:** Vercel serverless requires stateless HTTP POST responses, so interactive URL-mode elicitation uses the server-enforced `approval_url` fallback rather than bidirectional SSE prompts.
