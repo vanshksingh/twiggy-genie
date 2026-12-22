@@ -1009,9 +1009,19 @@ def cancel_order(db: Session, user: User, order_id: str) -> OrderOut:
         )
 
     now = utcnow()
-    order.status = "CANCELLED"
-    order.cancelled_at = now
-    order.status_updated_at = now
+    # Atomic conditional update prevents concurrent duplicate cancellations.
+    claim = db.execute(
+        update(Order)
+        .where(Order.id == oid, Order.user_id == user.id, Order.status.in_(list(CANCELLABLE_STATUSES)))
+        .values(status="CANCELLED", cancelled_at=now, status_updated_at=now)
+    )
+    if claim.rowcount != 1:
+        db.rollback()
+        raise GuardrailError(
+            code="ORDER_NOT_CANCELLABLE",
+            message=f"Order '{oid}' was already cancelled or can no longer be cancelled.",
+            status_code=409,
+        )
     db.commit()
     db.refresh(order)
     return _order_to_out(db, order)

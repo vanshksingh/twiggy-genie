@@ -215,7 +215,7 @@ class GroupOrder(Base):
 
     __tablename__ = "group_orders"
 
-    invite_code: Mapped[str] = mapped_column(String(24), primary_key=True)  # GRP-...
+    invite_code: Mapped[str] = mapped_column(String(64), primary_key=True)  # GRP-<32 hex> = 36 chars
     host_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
     restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"), nullable=True)
     title: Mapped[str] = mapped_column(String(160), nullable=False, default="Group Order")
