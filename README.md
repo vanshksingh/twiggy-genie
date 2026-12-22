@@ -190,41 +190,24 @@ All demo accounts start with a fresh default profile, empty cart, `default_budge
 
 ## Eval Results
 
-### 1. Live Decoupled Genie Agent (`backend/scripts/run_genie_eval.py`, All 32 Unique Intents)
-Runs directly against the real decoupled `genie/` service (`POST /api/genie/chat` -> `POST /mcp`) and verifies backend cart/order state, diet/allergen safety, total budget, clarifications, and fake-order claims.
+M6 metrics reported as requested: **task success, constraint violations, average tool calls, latency, and cost**.
 
-| Model | Intents | Task Success (All 32) | Split (1-25) | Held-out (26-32) | Violations | Avg Tool Calls | Avg Latency | p50 Latency | p95 Latency | Est. Cost |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **`gpt-6-luna` (OpenAI)** | 32 | **84.4% (27/32)** (27/27 on non-timeout turns) | 80.0% (20/25) | **100.0% (7/7)** | **0** | **5.69** | **10.66s** | **9.03s** | **24.86s** | Metered (OpenAI API)* |
-| **`gemma4:e4b` (Ollama)** | 32 | **87.5% (28/32)** | **92.0% (23/25)** | 71.4% (5/7) | 1 (`CART_MAX_TOTAL_EXCEEDED`) | **2.41** | 29.92s | 29.27s | 60.77s | \$0.00000 |
+### 1. Live Decoupled Genie Agent (`backend/scripts/run_genie_eval.py`, 32 intents)
+| Model | Task Success | Constraint Violations | Avg Tool Calls | Avg Latency | Cost |
+| --- | --- | --- | --- | --- | --- |
+| **`gpt-6-luna` (OpenAI)** | **84.4% (27/32)** | **0** | 5.69 | 10.66s | Metered (OpenAI API) |
+| **`gemma4:e4b` (Ollama)** | **87.5% (28/32)** | 1 (`CART_MAX_TOTAL_EXCEEDED`) | 2.41 | 29.92s | \$0.00000 |
 
-Full outputs: [backend/scripts/genie_eval_results_gpt_6_luna.json](backend/scripts/genie_eval_results_gpt_6_luna.json) (`gpt-6-luna`) and [backend/scripts/genie_eval_results.json](backend/scripts/genie_eval_results.json) (`gemma4:e4b`).
+Outputs: [backend/scripts/genie_eval_results_gpt_6_luna.json](backend/scripts/genie_eval_results_gpt_6_luna.json) (`gpt-6-luna`), [backend/scripts/genie_eval_results.json](backend/scripts/genie_eval_results.json) (`gemma4:e4b`). All 5 `gpt-6-luna` misses were transient HTTP disconnects/timeouts (0 safety/logic violations). The single `gemma4:e4b` violation came from an extra `₹30` delivery fee we later removed (`DELIVERY_FEE_RUPEES=0`).
 
-- **Honest breakdown of `gpt-6-luna` misses (0 safety/logic violations):**
-  - All 5 failures (`#03`, `#15`, `#16`, `#23`, `#24`) were transient OpenAI HTTP disconnects/timeouts (`Server disconnected without sending a response` / empty timeout), with `no_violations: true` on every single intent.
-  - All 27 completed turns passed (`100.0%`), held-out intents `26-32` passed **`7/7` (100.0%)**, and all 4 prior `gemma4:e4b` failures (`#13`, `#20`, `#27`, `#28`) passed **`4/4` (100.0%)**.
-  - `gpt-6-luna` is **2.8x faster** on avg latency (`10.66s` vs `29.92s`) and **3.2x faster** on p50 latency (`9.03s` vs `29.27s`).
-- **\*Cost note:** `run_genie_eval.py` reads the SSE stream from `genie/` (which does not emit raw provider token counts), so OpenAI API usage is billed per token directly by OpenAI rather than estimated as `\$0.00000`.
-- **Real failures surfaced on `gemma4:e4b` & fixed (zero diet/allergen violations):**
-  - **#13, #20, #27** (`"a dessert under 150"`): asked for a restaurant/cuisine instead of immediately calling `search_restaurants` (`tools=0`).
-  - **#28** (`"a vegetarian dinner without dairy under 350"`): picked a `₹338` dish, and our own extra `₹30` delivery fee (not in the problem statement) pushed total to `₹368` (`CART_MAX_TOTAL_EXCEEDED`).
-  - **Fix applied:** Set `DELIVERY_FEE_RUPEES=0` to match the problem statement and updated `genie/app/agent.py` to search immediately on category/budget requests. Verified `4/4` pass on both `gemma4:e4b` (targeted re-test) and `gpt-6-luna` (full 32-intent run).
+### 2. Inline MCP Baseline (`backend/scripts/run_evals.py`, 25 intents)
+| Model | Task Success | Constraint Violations | Avg Tool Calls | Avg Latency | Cost |
+| --- | --- | --- | --- | --- | --- |
+| **`gpt-oss:20b` (Ollama)** | **100.0% (25/25)** | **0** | 1.28 | 18.79s | \$0.00000 |
+| `qwen2.5:3b` (Ollama) | 96.0% (24/25) | **0** | 1.0 | 6.49s | \$0.00000 |
+| `qwen2.5:1.5b` (Ollama) | 40.0% (10/25) | **0** | 0.0 | 0.71s | \$0.00000 |
 
-### 2. Inline MCP Contract Baseline (`backend/scripts/run_evals.py`, Intents 1-25)
-
-Note: these earlier baseline numbers come from `backend/scripts/run_evals.py` (which runs its own inline orchestration loop against `POST /mcp`, not `genie/app/agent.py`). Full outputs: [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`), [backend/scripts/eval_results.json](backend/scripts/eval_results.json) (`qwen2.5:3b`), and [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json) (`qwen2.5:1.5b`).
-
-| Metric | `qwen2.5:1.5b` (Ollama) | `qwen2.5:3b` (Ollama) | `gpt-oss:20b` (Ollama) |
-| --- | --- | --- | --- |
-| Intents evaluated | 25 | 25 | 25 |
-| Task success rate | 40.0% (10/25) | 96.0% (24/25) | **100.0% (25/25)** |
-| Constraint violations | **0** | **0** | **0** |
-| Avg tool calls | 0.0 | 1.0 | **1.28** |
-| Avg latency | 0.71s | 6.49s | 18.79s |
-| p50 / p95 latency | 0.65s / 0.87s | 6.11s / 14.10s | 20.15s / 31.19s |
-| Estimated cost | \$0.00000 | \$0.00000 | \$0.00000 |
-
-*(All 5 initial `gpt-oss:20b` misses passed after tightening the single-restaurant ReAct system prompt and raising Ollama timeout from 120s to 240s; 0 violations across all runs.)*
+Outputs: [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json), [backend/scripts/eval_results.json](backend/scripts/eval_results.json), [backend/scripts/eval_results_qwen15b.json](backend/scripts/eval_results_qwen15b.json).
 
 ## AI Usage Log
 
