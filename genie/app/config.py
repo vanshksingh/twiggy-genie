@@ -13,8 +13,12 @@ class GenieSettings(BaseSettings):
     llm_api_key: str = ""
     llm_reasoning_effort: str = ""  # e.g. "none" for gpt-6-luna / gpt-5.6-luna tool calling
     stt_model: str = "gpt-4o-mini-transcribe"
-    tts_model: str = "gpt-4o-mini-tts"
-    tts_voice: str = "coral"
+    tts_model: str = "gpt-audio-mini"
+    tts_voice: str = "cedar"
+    tts_instructions: str = (
+        "Warm, upbeat, playful food-ordering genie. "
+        "Speak clearly at a brisk pace and pronounce Indian dish names naturally."
+    )
     cors_origins: str = "*"
     max_tool_turns: int = 10
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 import httpx
@@ -132,7 +133,7 @@ async def speak_text(
     payload: SpeakRequest,
     authorization: str | None = Header(default=None),
 ):
-    """Synthesize spoken Genie replies via OpenAI TTS as MP3 audio."""
+    """Synthesize spoken Genie replies as MP3 audio (supports gpt-audio-mini and legacy /audio/speech models)."""
     _extract_bearer(authorization)
     s = get_settings()
     if s.llm_provider != "openai" or not s.llm_api_key:
@@ -143,21 +144,50 @@ async def speak_text(
     cleaned = _strip_fancy_dashes(payload.text).strip()
     if not cleaned:
         raise HTTPException(status_code=400, detail="Nothing to speak.")
-    voice = (payload.voice or s.tts_voice or "coral").strip()
-    url = f"{s.llm_base_url.rstrip('/')}/audio/speech"
+    voice = (payload.voice or s.tts_voice or "cedar").strip().lower()
+    style = (s.tts_instructions or "").strip()
     headers = {
         "Authorization": f"Bearer {s.llm_api_key}",
         "Content-Type": "application/json",
     }
-    body = {
-        "model": s.tts_model,
-        "voice": voice,
-        "input": cleaned[:1200],
-        "response_format": "mp3",
-    }
+    base = s.llm_base_url.rstrip("/")
+    model_low = (s.tts_model or "").strip().lower()
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
-            r = await client.post(url, headers=headers, json=body)
+            if "audio" in model_low:
+                sys_prompt = (
+                    "You are strictly a text-to-speech voice actor. "
+                    "Read ONLY the exact text inside <speak> tags verbatim from start to finish. "
+                    "Do NOT add greetings, commentary, extra words, or follow-up questions. "
+                    f"Voice style: {style}"
+                )
+                body: dict[str, Any] = {
+                    "model": s.tts_model,
+                    "modalities": ["text", "audio"],
+                    "audio": {"voice": voice, "format": "mp3"},
+                    "messages": [
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": f"<speak>{cleaned[:1200]}</speak>"},
+                    ],
+                }
+                r = await client.post(f"{base}/chat/completions", headers=headers, json=body)
+                if r.status_code >= 400:
+                    raise HTTPException(status_code=502, detail=f"TTS provider error ({r.status_code}): {r.text[:250]}")
+                data = r.json()
+                b64 = ((data.get("choices") or [{}])[0].get("message") or {}).get("audio", {}).get("data", "")
+                if not b64:
+                    raise HTTPException(status_code=502, detail="TTS provider returned empty audio.")
+                return Response(content=base64.b64decode(b64), media_type="audio/mpeg")
+
+            legacy_body: dict[str, Any] = {
+                "model": s.tts_model,
+                "voice": voice,
+                "input": cleaned[:1200],
+                "response_format": "mp3",
+            }
+            if style and "mini-tts" in model_low:
+                legacy_body["instructions"] = style
+            r = await client.post(f"{base}/audio/speech", headers=headers, json=legacy_body)
             if r.status_code >= 400:
                 raise HTTPException(status_code=502, detail=f"TTS provider error ({r.status_code}): {r.text[:250]}")
             return Response(content=r.content, media_type="audio/mpeg")

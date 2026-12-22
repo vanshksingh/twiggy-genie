@@ -10,10 +10,12 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Volume2,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../api';
 import { getSavedPaymentMethod, PAYMENT_METHODS, PaymentMethodId, setSavedPaymentMethod } from '../payment';
+import { getSavedVoice, setSavedVoice, VOICE_OPTIONS } from '../voice';
 import { ALL_ALLERGENS, CITIES, DietType, UserProfile } from '../types';
 import { CityAvatar, getCityMeta } from './CityAvatar';
 import { AllergenChip, AnimatedModal, DietSegment, SkinnedSelect } from './SkinnedControls';
@@ -53,6 +55,7 @@ export function SettingsModal({
   const parsedBudget = Number.parseInt(budgetText, 10);
   const budget = Number.isFinite(parsedBudget) ? parsedBudget : 0;
   const [payMethod, setPayMethod] = useState<PaymentMethodId>(() => getSavedPaymentMethod());
+  const [voiceId, setVoiceId] = useState<string>(() => getSavedVoice());
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [errMsg, setErrMsg] = useState('');
@@ -84,6 +87,7 @@ export function SettingsModal({
       setBudgetText(String(updated.default_budget));
       onUpdated(updated);
       setSavedPaymentMethod(payMethod);
+      setSavedVoice(voiceId);
       setStatus('saved');
       setTimeout(() => setStatus((s) => (s === 'saved' ? 'idle' : s)), 2400);
     } catch (e) {
@@ -245,6 +249,27 @@ export function SettingsModal({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Genie Voice Preference */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] uppercase tracking-wider font-extrabold text-stone-500 px-0.5 inline-flex items-center gap-1">
+                <Volume2 className="h-3 w-3 text-orange-500" /> Genie Voice
+              </label>
+              <SkinnedSelect
+                value={voiceId}
+                onChange={(v) => {
+                  setVoiceId(v);
+                  setSavedVoice(v);
+                  setStatus('idle');
+                }}
+                options={VOICE_OPTIONS.map((v) => ({
+                  value: v.id,
+                  label: v.label,
+                  badge: v.hint,
+                }))}
+                compact
+              />
             </div>
 
             {/* Food Allergies */}

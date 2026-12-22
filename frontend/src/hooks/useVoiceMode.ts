@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { speakGenieText, transcribeAudio } from '../api';
+import { getSavedVoice } from '../voice';
 
 export type VoiceState = 'idle' | 'listening' | 'transcribing' | 'speaking';
 
@@ -322,7 +323,7 @@ export function useVoiceMode(
       const ctrl = new AbortController();
       ttsAbortRef.current = ctrl;
       try {
-        const blob = await speakGenieText(token, cleaned, ctrl.signal);
+        const blob = await speakGenieText(token, cleaned, getSavedVoice(), ctrl.signal);
         if (ctrl.signal.aborted) return;
         const url = URL.createObjectURL(blob);
         audioUrlRef.current = url;

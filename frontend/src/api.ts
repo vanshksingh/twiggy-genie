@@ -125,14 +125,19 @@ export async function transcribeAudio(token: string, blob: Blob, filename = 'spe
   return String(data.text || '').trim();
 }
 
-export async function speakGenieText(token: string, text: string, signal?: AbortSignal): Promise<Blob> {
+export async function speakGenieText(
+  token: string,
+  text: string,
+  voice?: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
   const resp = await fetch(`${GENIE_BASE}/api/genie/speak`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, ...(voice ? { voice } : {}) }),
     signal,
   });
   if (!resp.ok) {
