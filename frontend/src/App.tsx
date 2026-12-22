@@ -1338,7 +1338,7 @@ export default function App() {
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedOrder(o); }}
                     className="group tw-press rounded-xl border border-stone-200 bg-stone-50 hover:border-orange-300 hover:bg-orange-50/40 p-2.5 space-y-1 cursor-pointer"
                   >
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="text-xs font-bold text-stone-900 truncate">{o.restaurant_name}</span>
                       <button
                         type="button"
@@ -1353,8 +1353,9 @@ export default function App() {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <div className="text-[11px] text-stone-500">
-                      ₹{o.total} · {itemCount} {itemCount === 1 ? 'item' : 'items'}{timeLabel ? ` · ${timeLabel}` : ''}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-stone-500">
+                      <span>₹{o.total} · {itemCount} {itemCount === 1 ? 'item' : 'items'}</span>
+                      {timeLabel && <span className="text-[10px] text-stone-400 shrink-0">{timeLabel}</span>}
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <button
