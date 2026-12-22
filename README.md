@@ -6,14 +6,14 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-twiggy--genie--pied.vercel.app-FF6B2C?style=flat-square&logo=vercel&logoColor=white)](https://twiggy-genie-pied.vercel.app)
 [![MCP Server](https://img.shields.io/badge/MCP-Streamable_HTTP_·_8_Tools-10B981?style=flat-square)](https://twiggy-genie-pied.vercel.app/mcp)
-[![Tests](https://img.shields.io/badge/Tests-30%2F30_Passing-10B981?style=flat-square)](#run-tests-and-evals)
+[![Tests](https://img.shields.io/badge/Tests-37%2F37_Passing-10B981?style=flat-square)](#run-tests-and-evals)
 [![Guardrails](https://img.shields.io/badge/M6_Violations-0-10B981?style=flat-square)](#eval-results)
 [![Python](https://img.shields.io/badge/Python-3.12_·_FastAPI-3776AB?style=flat-square&logo=python&logoColor=white)](backend/README.md)
 [![React](https://img.shields.io/badge/React-Vite_·_Tailwind_v4-61DAFB?style=flat-square&logo=react&logoColor=black)](frontend)
 
 <img src="docs/images/hero-banner.jpg" alt="Twiggy Genie Hero Banner" width="100%" />
 
-[Live App](https://twiggy-genie-pied.vercel.app) · [Screenshots](#screenshots) · [Use with MCP](#use-with-claude-desktop-cursor-or-mcp-inspector) · [Eval Results](#eval-results) · [Architecture](ARCHITECTURE.md)
+[Live App](https://twiggy-genie-pied.vercel.app) · [Screenshots](#screenshots) · [Use with MCP](#use-with-claude-desktop-cursor-or-mcp-inspector) · [Eval Results](#eval-results) · [Architecture](ARCHITECTURE.md) · [Audit](AUDIT_REPORT.md) · [Test Matrix](TEST_MATRIX.md)
 
 </div>
 
@@ -121,13 +121,13 @@ Extra bonus data is exposed as read-only MCP resources (`twiggy://preferences` a
 - [x] **M6 · Evals:** End-to-end eval scripts reporting task success, violations, tool calls, latency, and cost.
 
 ### Good to have
-- [x] **G1 · Streaming chat:** Live token streaming with a readable, expandable tool-call trace.
+- [x] **G1 · Streaming chat:** Real-time tool-call SSE trace (`tool_start`, `tool_call`, `cards`, `cart_sync`). Assistant reply text currently streams as word-by-word SSE chunks after completion (see `AUDIT_REPORT.md`).
 - [x] **G2 · Preference memory:** Remembers past orders and suggests your usuals (`GET /api/preferences/summary`, `twiggy://preferences`).
 - [x] **G3 · Live order tracking:** Real-time SSE updates pushed to the UI (`GET /api/orders/{id}/events`).
 
 ### Bonus
 - [x] **B1 · Voice ordering:** ChatGPT-style Send/Speak button, browser speech recognition (`en-IN`) with `gpt-4o-mini-transcribe` fallback, and `gpt-audio-mini` speech output (`Cedar` default, selectable in Settings).
-- [x] **B2 · Hinglish:** Understands Hinglish requests through a deterministic normalizer (`POST /api/nlu/normalize-hinglish`).
+- [x] **B2 · Hinglish:** Understood primarily by the backend LLM (`gpt-6-luna` / `gpt-oss:20b`), with `backend/app/hinglish.py` acting as a deterministic safety-net fallback (`POST /api/nlu/normalize-hinglish`) for negations, allergens, budgets, and quantities.
 - [x] **B3 · Group orders:** Shared invite links (`?group=CODE`), per-friend safety checks, live SSE updates, and Host Mode to hide prices from guests.
 - [x] **B4 · Contextual suggestions:** Time-of-day and weather-aware picks using Open-Meteo (`GET /api/suggestions`).
 
@@ -142,7 +142,7 @@ Metrics reported as asked in M6: **task success, constraint violations, average 
 | **`gpt-6-luna` (OpenAI)** | `run_genie_eval.py` (35) | **91.4% (32/35)** | **0** | 5.83 | 10.94s | **`$0.017803`** (`$0.000509`/turn) |
 | **`gpt-oss:20b` (Ollama)** | `run_evals.py` (25) | **100.0% (25/25)** | **0** | 1.28 | 18.79s | `$0.00000` |
 
-- Raw outputs: [genie_eval_results_gpt_6_luna.json](backend/scripts/genie_eval_results_gpt_6_luna.json) (`gpt-6-luna`, 12,702.2 avg tokens/turn measured from OpenAI usage at `$0.10`/1M input, `$0.01`/1M cached input, `$0.50`/1M output) and [eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`).
+- Raw outputs: [genie_eval_results_gpt_6_luna.json](backend/scripts/genie_eval_results_gpt_6_luna.json) (`gpt-6-luna`, 12,702.2 avg tokens/turn measured from OpenAI usage at `$0.10`/1M input, `$0.01`/1M cached input, `$0.50`/1M output) and [eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json) (`gpt-oss:20b`). Full baselines, p50/p95 latencies, and failure breakdown live in [EVALUATION_REPORT.md](EVALUATION_REPORT.md).
 - **What we fixed from evals:** An auto-fallback `system` message was being added inside a parallel `tool_calls` loop, causing OpenAI HTTP 400 errors. Deferring it until after all tool responses raised the 35-intent `gpt-6-luna` run from **82.9% (29/35)** to **91.4% (32/35)** with **0 violations**. The remaining 3 misses (`#19`, `#29`, `#34`) were transient OpenAI disconnects/timeouts.
 
 ---
@@ -187,9 +187,9 @@ npm run dev -- --host 127.0.0.1 --port 5173
 ### Run Tests and Evals
 
 ```bash
-# Backend test suite (30 / 30)
+# Backend test suite (37 / 37)
 cd backend
-for f in tests/test_audit_fixes.py tests/test_api_and_mcp.py tests/test_adversarial_failures.py tests/test_sanitization_pipeline.py tests/test_extras_and_contract.py tests/test_rogue_agent_and_fuzz.py; do
+for f in tests/test_audit_fixes.py tests/test_api_and_mcp.py tests/test_adversarial_failures.py tests/test_sanitization_pipeline.py tests/test_extras_and_contract.py tests/test_rogue_agent_and_fuzz.py tests/test_red_team_audit.py; do
   .venv/bin/pytest "$f" -q || exit 1
 done
 

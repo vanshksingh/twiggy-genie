@@ -379,6 +379,12 @@ def join_group_order(db: Session, user: User, invite_code: str) -> dict[str, Any
         if member.status == "removed":
             raise GuardrailError("MEMBER_REMOVED", "You were removed from this group order by the host.", status_code=403)
     else:
+        if group.status == "LOCKED":
+            raise GuardrailError(
+                "GROUP_LOCKED",
+                f"Group order '{group.invite_code}' is locked and not accepting new participants.",
+                status_code=409,
+            )
         db.add(
             GroupMember(
                 invite_code=group.invite_code,
@@ -624,9 +630,21 @@ def checkout_group_order(
             details={"total": total, "threshold": threshold},
         )
 
+    from sqlalchemy import update as sql_update
+
     _, eta_minutes = calculate_eta_minutes(max_prep, host.lat, host.lng, rest.lat, rest.lng)
     now = utcnow()
     order_id = f"ORD-{secrets.token_hex(5).upper()}"
+    # Atomic conditional status transition prevents concurrent double-checkout of a group order.
+    claim = db.execute(
+        sql_update(GroupOrder)
+        .where(GroupOrder.invite_code == group.invite_code, GroupOrder.status.in_(["OPEN", "LOCKED"]))
+        .values(status="ORDERED", order_id=order_id, locked_at=group.locked_at or now, basket_version=(group.basket_version or 1) + 1)
+    )
+    if claim.rowcount != 1:
+        db.rollback()
+        raise GuardrailError("GROUP_CLOSED", f"Group order '{group.invite_code}' has already been checked out or closed.", status_code=409)
+
     order = Order(
         id=order_id,
         user_id=host.id,
@@ -644,10 +662,6 @@ def checkout_group_order(
         manual_stage_offset=0,
     )
     db.add(order)
-    group.status = "ORDERED"
-    group.order_id = order_id
-    group.locked_at = group.locked_at or now
-    group.basket_version = (group.basket_version or 1) + 1
     db.commit()
     return {
         "group_invite_code": group.invite_code,

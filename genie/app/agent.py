@@ -611,7 +611,8 @@ async def run_genie_chat_stream(
         try:
             assistant_msg = await _chat_llm(messages, openai_tools, usage_acc=usage_acc)
         except Exception as exc:
-            yield _sse("error", {"message": f"LLM provider error ({settings.llm_provider}/{settings.llm_model}): {exc}"})
+            err_msg = f"{type(exc).__name__}: {exc}" if str(exc).strip() else type(exc).__name__
+            yield _sse("error", {"message": f"LLM provider error ({settings.llm_provider}/{settings.llm_model}): {err_msg}"})
             yield _sse("done", {"status": "error", "usage": usage_acc})
             return
 
