@@ -91,8 +91,8 @@ export function GroupPanel({ token, user, onClose, onOrderPlaced }: GroupPanelPr
   const isHost = group?.host_user_id === user.id;
 
   return (
-    <div className="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overscroll-contain">
+      <div className="w-full max-w-xl max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 shadow-2xl">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-orange-500" />
@@ -110,7 +110,7 @@ export function GroupPanel({ token, user, onClose, onOrderPlaced }: GroupPanelPr
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm text-stone-900"
                 placeholder="Group title"
               />
               <label className="flex items-center gap-2 text-xs text-stone-700 cursor-pointer">

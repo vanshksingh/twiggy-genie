@@ -54,15 +54,15 @@ export function McpSetupModal({ token, onClose }: McpSetupModalProps) {
             </button>
           </div>
 
-          <div className="p-5 space-y-4">
+          <div className="p-4 sm:p-5 space-y-4">
             <p className="text-xs text-stone-600 leading-relaxed">
               Use this URL and token in any MCP client. They share the same account, basket, and safety guardrails as Genie.
             </p>
 
             <div className="space-y-1.5">
               <label className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">MCP Endpoint URL</label>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs text-emerald-700 font-semibold truncate">
+              <div className="flex items-center gap-2 min-w-0">
+                <code className="flex-1 min-w-0 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs text-emerald-700 font-semibold truncate">
                   {MCP_PUBLIC_URL}
                 </code>
                 <button
@@ -80,8 +80,8 @@ export function McpSetupModal({ token, onClose }: McpSetupModalProps) {
 
             <div className="space-y-1.5">
               <label className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">Your Bearer Token</label>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs text-stone-800 truncate">
+              <div className="flex items-center gap-2 min-w-0">
+                <code className="flex-1 min-w-0 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs text-stone-800 truncate">
                   {showToken ? token : `${token.slice(0, 10)}${'•'.repeat(24)}`}
                 </code>
                 <button

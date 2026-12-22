@@ -259,14 +259,14 @@ export function AnimatedModal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/45 backdrop-blur-sm ${closing ? 'animate-backdrop-out' : 'animate-backdrop-in'
+      className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain p-3 sm:p-4 bg-stone-900/45 backdrop-blur-sm ${closing ? 'animate-backdrop-out' : 'animate-backdrop-in'
         }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
-        className={`w-full ${maxWidth} rounded-3xl border border-white/80 bg-white/95 backdrop-blur-xl shadow-2xl shadow-stone-900/20 overflow-visible ${closing ? 'animate-modal-out' : 'animate-modal-in'
+        className={`relative my-auto w-full ${maxWidth} rounded-3xl border border-white/80 bg-white/95 backdrop-blur-xl shadow-2xl shadow-stone-900/20 overflow-visible ${closing ? 'animate-modal-out' : 'animate-modal-in'
           }`}
       >
         {children(requestClose)}
