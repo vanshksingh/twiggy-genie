@@ -146,6 +146,70 @@ export async function speakGenieText(
   return resp.blob();
 }
 
+export interface RealtimeSessionToken {
+  value: string;
+  expires_at?: number;
+  model: string;
+  voice: string;
+  tools?: string[];
+}
+
+export interface McpProxyResponse {
+  tool: string;
+  label: string;
+  args: Record<string, unknown>;
+  status: 'completed' | 'failed';
+  is_error: boolean;
+  error_code?: string | null;
+  phase?: 'tool' | 'elicitation' | 'confirming' | 'retrying';
+  elicitation_mode?: 'form' | 'url';
+  duration_ms: number;
+  summary: string;
+  result: Record<string, unknown>;
+  model_output?: Record<string, unknown>;
+  cards?: Record<string, unknown> | null;
+  elicitation?: Record<string, unknown> | null;
+}
+
+export async function callGenieMcpTool(
+  token: string,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<McpProxyResponse> {
+  const resp = await fetch(`${GENIE_BASE}/api/genie/mcp-call`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ name, arguments: args }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error((data && (data.detail || data.message)) || `MCP call failed (${resp.status})`);
+  }
+  return data as McpProxyResponse;
+}
+
+export async function createRealtimeSession(
+  token: string,
+  voice?: string,
+): Promise<RealtimeSessionToken> {
+  const resp = await fetch(`${GENIE_BASE}/api/genie/realtime/token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ ...(voice ? { voice } : {}) }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data?.value) {
+    throw new Error((data && (data.detail || data.message)) || `Realtime session failed (${resp.status})`);
+  }
+  return data as RealtimeSessionToken;
+}
+
 export async function subscribeSSE(
   path: string,
   token: string,

@@ -608,6 +608,80 @@ input[type="number"] {
   will-change: transform;
 }
 
+/* --- ChatGPT-style inline Voice Mode Blob & Composer Waveform --- */
+@keyframes geniePhoneBob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+  }
+  25% {
+    transform: translate3d(0, -4px, 0) rotate(2.5deg);
+  }
+  50% {
+    transform: translate3d(0, -1px, 0) rotate(-1.5deg);
+  }
+  75% {
+    transform: translate3d(0, -5px, 0) rotate(3deg);
+  }
+}
+
+@keyframes voiceBlobMorph {
+  0%,
+  100% {
+    border-radius: 58% 42% 52% 48% / 48% 58% 42% 52%;
+    transform: rotate(0deg) scale(1);
+  }
+  33% {
+    border-radius: 44% 56% 42% 58% / 56% 44% 58% 42%;
+    transform: rotate(12deg) scale(1.05);
+  }
+  66% {
+    border-radius: 52% 48% 60% 40% / 44% 52% 48% 56%;
+    transform: rotate(-10deg) scale(0.98);
+  }
+}
+
+@keyframes voiceBarPulse {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes voicePopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.86);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.tw-genie-phone-loop {
+  animation: geniePhoneBob 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tw-voice-blob {
+  animation: voiceBlobMorph 5.5s ease-in-out infinite;
+  will-change: transform, border-radius;
+}
+
+.tw-voice-pop {
+  animation: voicePopIn 320ms var(--tw-ease-spring) both;
+}
+
+.tw-voice-bar {
+  transform-origin: center;
+  animation: voiceBarPulse 1s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   *,

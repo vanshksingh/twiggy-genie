@@ -126,6 +126,9 @@ export interface ToolTraceItem {
   status?: 'running' | 'completed' | 'failed';
   is_error: boolean;
   error_code?: string | null;
+  phase?: 'tool' | 'elicitation' | 'confirming' | 'retrying';
+  elicitation_mode?: 'form' | 'url';
+  attempt?: number;
   duration_ms: number;
   summary: string;
   result: unknown;
@@ -153,6 +156,8 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  kind?: 'voice_started' | 'voice_stopped';
+  timestamp?: number;
   activity?: ActivityUpdate | null;
   toolCalls?: ToolTraceItem[];
   cards?: CardBundle | null;
