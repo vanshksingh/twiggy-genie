@@ -5,7 +5,9 @@ import type { CallPhase } from './useVoiceCall';
 
 export interface RealtimeVoiceCallOptions {
   token: string | null;
-  onUserTranscript?: (text: string) => void;
+  onUserItemCommitted?: (itemId: string, previousItemId: string | null) => void;
+  onUserTranscriptDelta?: (itemId: string, delta: string) => void;
+  onUserTranscript?: (text: string, itemId?: string) => void;
   onToolStart?: (toolName: string, callId: string, args: Record<string, unknown>) => void;
   onToolResult?: (callId: string, res: McpProxyResponse) => void;
   onAssistantDelta?: (delta: string) => void;
@@ -22,8 +24,39 @@ function stripForSpeech(text: string): string {
     .trim();
 }
 
+function playReadyChime(ctx: AudioContext | null) {
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 523.25, start: 0, dur: 0.14 }, // C5
+      { freq: 783.99, start: 0.1, dur: 0.22 }, // G5
+    ];
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      gain.gain.setValueAtTime(0.0001, now + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.08, now + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur + 0.02);
+    }
+  } catch {
+    // ignore audio playback errors
+  }
+}
+
 export function useRealtimeVoiceCall({
   token,
+  onUserItemCommitted,
+  onUserTranscriptDelta,
   onUserTranscript,
   onToolStart,
   onToolResult,
@@ -47,6 +80,8 @@ export function useRealtimeVoiceCall({
   const phaseRef = useRef<CallPhase>('idle');
   const tokenRef = useRef(token);
   const cbRefs = useRef({
+    onUserItemCommitted,
+    onUserTranscriptDelta,
     onUserTranscript,
     onToolStart,
     onToolResult,
@@ -56,6 +91,8 @@ export function useRealtimeVoiceCall({
   });
   tokenRef.current = token;
   cbRefs.current = {
+    onUserItemCommitted,
+    onUserTranscriptDelta,
     onUserTranscript,
     onToolStart,
     onToolResult,
@@ -177,13 +214,33 @@ export function useRealtimeVoiceCall({
         return;
       }
 
+      // Official OpenAI Realtime ordering: anchor user message by server item_id + previous_item_id.
+      if (type === 'input_audio_buffer.committed') {
+        const itemId = String(ev.item_id || '').trim();
+        const prevItemId = ev.previous_item_id ? String(ev.previous_item_id) : null;
+        if (itemId) {
+          cbRefs.current.onUserItemCommitted?.(itemId, prevItemId);
+        }
+        return;
+      }
+
+      if (type === 'conversation.item.input_audio_transcription.delta') {
+        const itemId = String(ev.item_id || '').trim();
+        const delta = String(ev.delta || '');
+        if (itemId && delta) {
+          cbRefs.current.onUserTranscriptDelta?.(itemId, delta);
+        }
+        return;
+      }
+
       if (type === 'conversation.item.input_audio_transcription.completed') {
+        const itemId = String(ev.item_id || '').trim();
         const transcript = String(ev.transcript || '').trim();
         if (transcript) {
           lastUserTranscriptRef.current = transcript;
           setLiveUserText(transcript);
-          cbRefs.current.onUserTranscript?.(transcript);
         }
+        cbRefs.current.onUserTranscript?.(transcript, itemId || undefined);
         return;
       }
 
@@ -511,6 +568,7 @@ export function useRealtimeVoiceCall({
       dc.onopen = () => {
         if (isOpenRef.current) {
           setPhaseSync(mutedRef.current ? 'muted' : 'listening');
+          playReadyChime(audioCtxRef.current);
           timerRef.current = window.setInterval(() => {
             setDurationSec((s) => s + 1);
           }, 1000);
