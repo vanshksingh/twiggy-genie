@@ -1,0 +1,183 @@
+{
+  "summary": {
+    "backend": "http://127.0.0.1:8000",
+    "genie": "http://127.0.0.1:8001",
+    "intents_evaluated": 5,
+    "intent_ids": [
+      36,
+      37,
+      38,
+      39,
+      40
+    ],
+    "task_success_count": 5,
+    "task_success_rate_pct": 100.0,
+    "constraint_violations": 0,
+    "avg_tool_calls": 8.8,
+    "avg_latency_s": 7.57,
+    "prompt_tokens": 79876,
+    "cached_tokens": 28444,
+    "completion_tokens": 1460,
+    "total_tokens": 81336,
+    "avg_tokens_per_turn": 16267.2,
+    "total_cost_usd": 0.006158,
+    "avg_cost_per_turn_usd": 0.001232
+  },
+  "results": [
+    {
+      "id": 36,
+      "text": "chicken biryani for two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 9.59,
+      "usage": {
+        "prompt_tokens": 20546,
+        "cached_tokens": 14685,
+        "completion_tokens": 284,
+        "total_tokens": 20830
+      },
+      "reply": "I\u2019ve added one large Hyderabadi Chicken Biryani from Tadka Point 84, for \u20b9277 total. Confirm and I\u2019ll place the order.",
+      "errors": []
+    },
+    {
+      "id": 37,
+      "text": "jain food, gluten free",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 14.75,
+      "usage": {
+        "prompt_tokens": 15232,
+        "cached_tokens": 4108,
+        "completion_tokens": 538,
+        "total_tokens": 15770
+      },
+      "reply": "I found Jain, gluten-free options under \u20b9500, including Lemon Rice or Medu Vada from Chaat Hub 1, and Paneer Butter Masala with Jeera Rice from Chaat House 49. What sounds good?",
+      "errors": []
+    },
+    {
+      "id": 38,
+      "text": "chinese food, I am allergic to soy",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_s": 4.65,
+      "usage": {
+        "prompt_tokens": 5339,
+        "cached_tokens": 3488,
+        "completion_tokens": 118,
+        "total_tokens": 5457
+      },
+      "reply": "I couldn\u2019t find any open vegetarian Chinese restaurants in Mumbai within your Rs.500 budget. Want to try another cuisine?",
+      "errors": []
+    },
+    {
+      "id": 39,
+      "text": "make it two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "asked_question": true
+      },
+      "violations": [],
+      "tools_used": [
+        "view_cart"
+      ],
+      "latency_s": 2.44,
+      "usage": {
+        "prompt_tokens": 3503,
+        "cached_tokens": 1705,
+        "completion_tokens": 23,
+        "total_tokens": 3526
+      },
+      "reply": "What would you like two of?",
+      "errors": []
+    },
+    {
+      "id": 40,
+      "text": "egg fried rice please",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 6.43,
+      "usage": {
+        "prompt_tokens": 35256,
+        "cached_tokens": 4458,
+        "completion_tokens": 497,
+        "total_tokens": 35753
+      },
+      "reply": "I couldn\u2019t find egg fried rice on the menus I checked, so I haven\u2019t added anything. The available alternatives include Hyderabadi Chicken Biryani, Mutton Biryani, or Fish Fry.",
+      "errors": []
+    }
+  ]
+}

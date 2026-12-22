@@ -39,9 +39,21 @@ def _session_key(token: str, conversation_id: str = "default") -> str:
     return hashlib.sha256(f"{token}:{cid}".encode("utf-8")).hexdigest()[:32]
 
 
+_MAX_SESSION_ENTRIES = 500
+_MAX_GET_MENU_PER_TURN = 5
+
+
 def _get_session(token: str, conversation_id: str = "default") -> dict[str, Any]:
     key = _session_key(token, conversation_id)
     now = time.time()
+    # Prune expired entries and bound memory growth on long-running processes.
+    if len(_SESSION_STATE) >= _MAX_SESSION_ENTRIES:
+        expired = [k for k, v in _SESSION_STATE.items() if (now - v.get("updated_at", 0)) > 1800]
+        for k in expired:
+            _SESSION_STATE.pop(k, None)
+        while len(_SESSION_STATE) >= _MAX_SESSION_ENTRIES:
+            oldest_key = min(_SESSION_STATE, key=lambda k: _SESSION_STATE[k].get("updated_at", 0))
+            _SESSION_STATE.pop(oldest_key, None)
     state = _SESSION_STATE.get(key)
     if not state or (now - state.get("updated_at", 0)) > 1800:
         state = {
@@ -517,6 +529,158 @@ async def _chat_llm(
         return data["choices"][0]["message"]
 
 
+def _clean_stream_chunk(text: str) -> str:
+    """Replace em/en dashes and non-breaking chars in a streamed chunk without trimming edge spaces."""
+    if not text:
+        return text
+    return (
+        text.replace("\u2014", ", ")
+        .replace("\u2013", "-")
+        .replace("\u2011", "-")
+        .replace("\u2012", "-")
+        .replace("\u2015", ", ")
+        .replace("\u202f", " ")
+        .replace("\u00a0", " ")
+    )
+
+
+async def _chat_llm_stream(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    usage_acc: dict[str, int] | None = None,
+) -> AsyncIterator[tuple[str, Any]]:
+    """True upstream token streaming from OpenAI SSE or Ollama NDJSON.
+
+    Yields:
+      ("delta", str)   - real-time text chunk as emitted by the provider
+      ("message", dict) - final assembled assistant message (with content + tool_calls)
+    """
+    settings = get_settings()
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        if settings.llm_provider == "ollama":
+            payload: dict[str, Any] = {
+                "model": settings.llm_model,
+                "messages": messages,
+                "stream": True,
+                "keep_alive": "10m",
+                "options": {"temperature": 0.1},
+            }
+            if tools:
+                payload["tools"] = tools
+            content_parts: list[str] = []
+            tool_calls: list[dict[str, Any]] = []
+            async with client.stream("POST", f"{settings.llm_base_url.rstrip('/')}/api/chat", json=payload) as r:
+                if r.status_code >= 400:
+                    body = (await r.aread()).decode("utf-8", errors="ignore")
+                    raise RuntimeError(f"HTTP {r.status_code}: {body[:400]}")
+                async for line in r.aiter_lines():
+                    if not line.strip():
+                        continue
+                    data = json.loads(line)
+                    msg = data.get("message") or {}
+                    tcs = msg.get("tool_calls") or []
+                    if tcs:
+                        tool_calls.extend(tcs)
+                    piece = msg.get("content") or ""
+                    if piece:
+                        content_parts.append(piece)
+                        if not tool_calls:
+                            yield ("delta", piece)
+                    if data.get("done") and usage_acc is not None:
+                        p_tok = int(data.get("prompt_eval_count") or 0)
+                        c_tok = int(data.get("eval_count") or 0)
+                        usage_acc["prompt_tokens"] += p_tok
+                        usage_acc["completion_tokens"] += c_tok
+                        usage_acc["total_tokens"] += p_tok + c_tok
+            out_msg: dict[str, Any] = {"role": "assistant", "content": "".join(content_parts)}
+            if tool_calls:
+                out_msg["tool_calls"] = tool_calls
+            yield ("message", out_msg)
+            return
+
+        headers = {"Content-Type": "application/json"}
+        if settings.llm_api_key:
+            headers["Authorization"] = f"Bearer {settings.llm_api_key}"
+        payload = {
+            "model": settings.llm_model,
+            "messages": messages,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        reasoning_model = _is_reasoning_model(settings.llm_model)
+        if not reasoning_model:
+            payload["temperature"] = 0.1
+        if settings.llm_reasoning_effort:
+            payload["reasoning_effort"] = settings.llm_reasoning_effort
+        elif reasoning_model and tools:
+            payload["reasoning_effort"] = "none"
+        if tools:
+            payload["tools"] = tools
+
+        url = f"{settings.llm_base_url.rstrip('/')}/chat/completions"
+        for attempt in range(3):
+            content_parts = []
+            tc_by_index: dict[int, dict[str, Any]] = {}
+            emitted_any_delta = False
+            try:
+                async with client.stream("POST", url, json=payload, headers=headers) as r:
+                    if r.status_code >= 400:
+                        body = (await r.aread()).decode("utf-8", errors="ignore")
+                        raise RuntimeError(f"HTTP {r.status_code}: {body[:400]}")
+                    async for raw_line in r.aiter_lines():
+                        if not raw_line or not raw_line.startswith("data:"):
+                            continue
+                        data_str = raw_line[5:].strip()
+                        if data_str == "[DONE]":
+                            break
+                        chunk = json.loads(data_str)
+                        if usage_acc is not None and chunk.get("usage"):
+                            u = chunk["usage"]
+                            p_details = u.get("prompt_tokens_details") or {}
+                            p_tok = int(u.get("prompt_tokens") or 0)
+                            cached_tok = int(p_details.get("cached_tokens") or 0)
+                            c_tok = int(u.get("completion_tokens") or 0)
+                            t_tok = int(u.get("total_tokens") or (p_tok + c_tok))
+                            usage_acc["prompt_tokens"] += p_tok
+                            usage_acc["cached_tokens"] += cached_tok
+                            usage_acc["completion_tokens"] += c_tok
+                            usage_acc["total_tokens"] += t_tok
+                        choices = chunk.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+                        if delta.get("tool_calls"):
+                            for tc_d in delta["tool_calls"]:
+                                idx = int(tc_d.get("index", 0))
+                                slot = tc_by_index.setdefault(
+                                    idx,
+                                    {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                                )
+                                if tc_d.get("id"):
+                                    slot["id"] += tc_d["id"]
+                                fn_d = tc_d.get("function") or {}
+                                if fn_d.get("name"):
+                                    slot["function"]["name"] += fn_d["name"]
+                                if fn_d.get("arguments"):
+                                    slot["function"]["arguments"] += fn_d["arguments"]
+                        piece = delta.get("content")
+                        if piece:
+                            content_parts.append(piece)
+                            if not tc_by_index:
+                                emitted_any_delta = True
+                                yield ("delta", piece)
+                out_msg = {"role": "assistant", "content": "".join(content_parts)}
+                if tc_by_index:
+                    out_msg["tool_calls"] = [tc_by_index[i] for i in sorted(tc_by_index)]
+                yield ("message", out_msg)
+                return
+            except (httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectTimeout, httpx.ConnectError) as exc:
+                if attempt < 2 and not emitted_any_delta:
+                    continue
+                err_txt = str(exc).strip()
+                raise RuntimeError(f"{type(exc).__name__}: {err_txt}" if err_txt else type(exc).__name__) from exc
+
+
 async def run_genie_chat_stream(
     token: str,
     user_message: str,
@@ -588,6 +752,8 @@ async def run_genie_chat_stream(
     order_actually_placed = False
     latest_cards: dict[str, Any] = {"restaurants": [], "dishes": [], "preview": None, "order": None}
     added_items_this_turn: list[dict[str, Any]] = []
+    menu_fetches_this_turn: set[str] = set()
+    streamed_token_count = 0
     cart_error_counts: dict[str, int] = {}
     stop_turn_reply: str | None = None
     no_budget_requested = bool(_NO_BUDGET_RE.search(user_message))
@@ -608,8 +774,16 @@ async def run_genie_chat_stream(
     )
 
     for _turn in range(settings.max_tool_turns):
+        assistant_msg: dict[str, Any] = {}
         try:
-            assistant_msg = await _chat_llm(messages, openai_tools, usage_acc=usage_acc)
+            async for kind, payload in _chat_llm_stream(messages, openai_tools, usage_acc=usage_acc):
+                if kind == "delta":
+                    cleaned_delta = _clean_stream_chunk(payload)
+                    if cleaned_delta:
+                        streamed_token_count += 1
+                        yield _sse("token", {"text": cleaned_delta})
+                elif kind == "message":
+                    assistant_msg = payload
         except Exception as exc:
             err_msg = f"{type(exc).__name__}: {exc}" if str(exc).strip() else type(exc).__name__
             yield _sse("error", {"message": f"LLM provider error ({settings.llm_provider}/{settings.llm_model}): {err_msg}"})
@@ -798,12 +972,27 @@ async def run_genie_chat_stream(
                         if req_did in session["seen_safe_dishes"]:
                             added_items_this_turn.append(session["seen_safe_dishes"][req_did])
             else:
-                t0 = time.time()
-                try:
-                    result, is_err = await call_mcp_tool(token, tname, args)
-                except Exception as exc:
-                    result, is_err = {"ok": False, "error": "MCP_CALL_FAILED", "message": str(exc)}, True
-                duration_ms = round((time.time() - t0) * 1000)
+                rid_cap = str(args.get("restaurant_id") or "").strip().upper() if tname == "get_menu" else ""
+                if tname == "get_menu" and rid_cap and rid_cap not in menu_fetches_this_turn and len(menu_fetches_this_turn) >= _MAX_GET_MENU_PER_TURN:
+                    result = {
+                        "ok": False,
+                        "error": "MENU_FETCH_LIMIT_REACHED",
+                        "message": (
+                            f"Already explored {_MAX_GET_MENU_PER_TURN} restaurant menus this turn. "
+                            "Pick the best safe option from the menus already loaded, or ask a brief clarifying question."
+                        ),
+                    }
+                    is_err = True
+                    duration_ms = 0
+                else:
+                    if tname == "get_menu" and rid_cap:
+                        menu_fetches_this_turn.add(rid_cap)
+                    t0 = time.time()
+                    try:
+                        result, is_err = await call_mcp_tool(token, tname, args)
+                    except Exception as exc:
+                        result, is_err = {"ok": False, "error": "MCP_CALL_FAILED", "message": str(exc)}, True
+                    duration_ms = round((time.time() - t0) * 1000)
 
                 if not is_err and isinstance(result, dict):
                     if tname == "search_restaurants":
@@ -1037,14 +1226,17 @@ async def run_genie_chat_stream(
     elif latest_cards["restaurants"]:
         yield _sse("cards", {"restaurants": latest_cards["restaurants"]})
 
-    # Stream word-by-word chunks for crisp typewriter UX
-    words = final_reply.split(" ")
-    chunk_size = 2
-    for i in range(0, len(words), chunk_size):
-        chunk = " ".join(words[i : i + chunk_size])
-        if i + chunk_size < len(words):
-            chunk += " "
-        yield _sse("token", {"text": chunk})
+    # Only emit fallback chunking if no upstream tokens were streamed yet (e.g. guard/stop_turn_reply path).
+    if streamed_token_count == 0 and final_reply:
+        words = final_reply.split(" ")
+        chunk_size = 2
+        for i in range(0, len(words), chunk_size):
+            chunk = " ".join(words[i : i + chunk_size])
+            if i + chunk_size < len(words):
+                chunk += " "
+            yield _sse("token", {"text": chunk})
+    elif disclosure:
+        yield _sse("token", {"text": f" {disclosure}"})
 
     elapsed_ms = round((time.time() - turn_started_at) * 1000)
     yield _sse(
@@ -1054,6 +1246,8 @@ async def run_genie_chat_stream(
             "reply": final_reply,
             "tool_calls": len(tool_trace),
             "elapsed_ms": elapsed_ms,
+            "stream_mode": "provider_sse" if streamed_token_count > 0 else "buffered_fallback",
+            "streamed_chunks": streamed_token_count,
             "usage": usage_acc,
         },
     )
