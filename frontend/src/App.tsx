@@ -382,7 +382,8 @@ export default function App() {
   const isNewChat = messages.length === 0;
 
   useEffect(() => {
-    localStorage.setItem('twiggy_threads', JSON.stringify(threads.slice(0, 20)));
+    const withHistory = threads.filter((t) => t.messages.length > 0).slice(0, 20);
+    localStorage.setItem('twiggy_threads', JSON.stringify(withHistory));
   }, [threads]);
 
   useEffect(() => {
@@ -815,8 +816,13 @@ export default function App() {
   };
 
   const startNewChat = () => {
+    if (activeThread && activeThread.messages.length === 0) {
+      setNewChatSeed((s) => s + 1);
+      setSidebarOpen(false);
+      return;
+    }
     const nt = makeThread();
-    setThreads((prev) => [nt, ...prev]);
+    setThreads((prev) => [nt, ...prev.filter((t) => t.messages.length > 0)]);
     setActiveThreadId(nt.id);
     setNewChatSeed((s) => s + 1);
     setSidebarOpen(false);
@@ -1256,7 +1262,9 @@ export default function App() {
 
             <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1.5">
               {sidebarTab === 'chats' ? (
-                threads.map((t) => (
+                threads.filter((t) => t.messages.length > 0).length === 0 ? (
+                  <p className="px-3 py-6 text-center text-xs text-stone-400">No chats yet. Start a conversation!</p>
+                ) : threads.filter((t) => t.messages.length > 0).map((t) => (
                   <div
                     key={t.id}
                     className={`group flex items-center gap-1 rounded-xl px-3 py-2 transition ${t.id === activeThread.id
