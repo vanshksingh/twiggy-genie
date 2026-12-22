@@ -406,12 +406,6 @@ async def create_realtime_token(
                     "transcription": {
                         "model": s.stt_model,
                         "language": "en",
-                        "prompt": (
-                            "Indian English and Hinglish food ordering conversation written strictly in Latin script. "
-                            "Common words: bhai, kuch, accha, teekha, spicy, veg, jain, non-veg, egg, chicken, fish, "
-                            "mutton, paneer, biryani, dosa, rice, masala, butter, tandoori, naan, roti, dal, sambar, "
-                            "vada, idli, rupees, basket, cart, order, confirm, cancel, yes, no, bye, thank you."
-                        ),
                     },
                     "turn_detection": {
                         "type": "semantic_vad",
