@@ -2,24 +2,27 @@
 
 Order food from any AI assistant over **MCP (Model Context Protocol)**, built for **India AI Open · Round 2 (AI Engineer · Build)**.
 
-> **Branch & Status:** Active development on `dev` (synced to `main` via PRs). All three decoupled services are built and running locally: **Twiggy Core API & MCP Server (`backend/`, 30 / 30 tests passing, typed `outputSchema` on all 8 MCP tools)**, **Genie Streaming Agent (`genie/`, zero imports from `backend/`, strict `/mcp` client)**, and **Genie Web App (`frontend/`, React + Vite + TypeScript + Tailwind v4)**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
+> **Live Demo:** https://twiggy-genie-pied.vercel.app (public, Incognito-ready, deployed from `main` via **Vercel Services**).  
+> **MCP Endpoint:** `https://twiggy-genie-pied.vercel.app/mcp` (Streamable HTTP, Bearer auth, exact 8 tools).  
+> **Branch & Status:** Active development on `dev` (merged to `main` via PRs). All three decoupled services are live: **Twiggy Core API & MCP Server (`backend/`, 30/30 tests passing, typed `outputSchema` on all 8 MCP tools)**, **Genie Streaming Agent (`genie/`, zero imports from `backend/`, strict `/mcp` client over private Vercel Service Binding)**, and **Genie Web App (`frontend/`, React + Vite + TypeScript + Tailwind v4 with voice mode)**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
 
 ## Overview
 
 1. **Twiggy Core Service (`backend/`)**: FastAPI Commerce API + remote **Streamable HTTP** MCP server at `/mcp` (`stateless_http=True`, `json_response=True`), seeded from `twiggy_genie_v1/` (`R001`-`R120`, `D0001`-`D3000`).
-2. **Genie Agent (`genie/`)**: Decoupled FastAPI streaming agent talking **strictly** over `POST /mcp` and `GET /api/auth/me` (supports Ollama and OpenAI-compatible providers).
-3. **Genie Web App (`frontend/`)**: React + Vite + TypeScript UI with custom skinned controls, streaming replies, live readable tool-call trace, per-tool typewriter status, inline rich cards with Netflix-style scroll buttons and edge fades, inline MCP elicitation cards, collapsible sidebar, Group Order drawer with No Money Mode, and SSE order tracking.
+2. **Genie Agent (`genie/`)**: Decoupled FastAPI streaming agent talking **strictly** over `POST /mcp`, `GET /api/auth/me`, and `GET /api/preferences/summary` (supports OpenAI `gpt-6-luna` and local Ollama models, plus `gpt-4o-mini-transcribe` STT and `gpt-audio-mini` TTS).
+3. **Genie Web App (`frontend/`)**: React + Vite + TypeScript UI with custom skinned controls, streaming replies, live readable tool-call trace, ChatGPT-style Send/Speak voice composer, Settings voice selector (`cedar` default), rich card carousels with inline cart quantities, slide-to-order checkout, inline MCP elicitation cards, collapsible sidebar, Group Order drawer with No Money Mode, and SSE order tracking.
 
 ## Tech Stack
 
 | Layer | Choice |
 | --- | --- |
 | Backend & MCP | Python 3.12 · FastAPI · Official MCP SDK (`mcp 2.4.0`, Streamable HTTP) |
-| Genie Agent | Python 3.12 · FastAPI SSE · Ollama (`gemma4:e4b` tested) / OpenAI-compatible APIs |
+| Genie Agent | Python 3.12 · FastAPI SSE · OpenAI `gpt-6-luna` (prod) / Ollama (`gemma4:e4b`, `gpt-oss:20b` tested) |
+| Voice (B1) | Browser Web Speech API (`en-IN`) + `gpt-4o-mini-transcribe` (STT) · `gpt-audio-mini` (`cedar` default, TTS) |
 | Search & NLU | RapidFuzz (`partial_ratio` + dish-level matching) · Deterministic Hinglish fallback (`hinglish.py`) |
-| Database | SQLite (local development) · Neon Postgres (production via `DATABASE_URL`) |
+| Database | SQLite (local + serverless `/tmp` fallback) · Postgres / `psycopg` v3 ready (via `DATABASE_URL`) |
 | Frontend | React · Vite · TypeScript · Tailwind CSS v4 · Lucide Icons (custom CSS GPU-composited animations) |
-| Hosting (planned) | Vercel (frontend + backend) / Docker (`backend/Dockerfile`) |
+| Hosting | **Vercel Services** (`frontend`, `backend`, `genie` with private service binding) · Docker (`backend/Dockerfile`) |
 
 ## Required Contract
 
@@ -40,7 +43,7 @@ Creates a fresh isolated user with that profile and returns `{"token": "...", "u
 > **Intentional allergen-confirmation rule:** Passing `"allergens"` explicitly (including `"allergens": []`) sets `allergens_confirmed=true`. Omitting `"allergens"` or passing `null` leaves `allergens_confirmed=false` and blocks ordering across MCP, REST, and Group Orders with `ALLERGENS_ONBOARDING_REQUIRED` so missing data is never silently treated as "no allergies."
 
 ```bash
-curl -s -X POST http://127.0.0.1:8000/api/eval/token \
+curl -s -X POST https://twiggy-genie-pied.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -50,7 +53,7 @@ curl -s -X POST http://127.0.0.1:8000/api/eval/token \
 {
   "mcpServers": {
     "twiggy": {
-      "url": "http://127.0.0.1:8000/mcp",
+      "url": "https://twiggy-genie-pied.vercel.app/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN_FROM_EVAL_OR_SIGNUP>"
       }
@@ -58,6 +61,7 @@ curl -s -X POST http://127.0.0.1:8000/api/eval/token \
   }
 }
 ```
+*(For local dev, replace the URL with `http://127.0.0.1:8000/mcp`.)*
 
 ### 2. Contract Discovery
 - `GET /health`: liveness check
@@ -153,30 +157,33 @@ cd backend
 .venv/bin/python scripts/run_genie_eval.py --backend http://127.0.0.1:8000 --genie http://127.0.0.1:8001 --limit 32
 ```
 
-## Test Logins (Local Seed)
+## Test Logins (Auto-Reset on Every Login)
+
+All demo accounts start with a fresh default profile, empty cart, `default_budget: 1000`, and 6 seeded `DELIVERED` historical orders covering morning, lunch, and dinner so **G2** ("your usual") works at any time of day. Logging into a demo account resets it back to this clean default state.
 
 | Email | Password | City | Diet | Allergens |
 | --- | --- | --- | --- | --- |
 | `demo.veg@twiggy.local` | `password123` | Bengaluru | `veg` | `peanut` |
 | `demo.jain@twiggy.local` | `password123` | Mumbai | `jain` | `gluten` |
+| `demo.nonveg@twiggy.local` | `password123` | Hyderabad | `nonveg` | `shellfish` |
 
 ## Feature Status
 
 ### Mandatory
-- [x] **M1** Auth & profile (PBKDF2, hashed tokens + HttpOnly cookie, per-user isolation, `POST /api/eval/token`, `allergens_confirmed` onboarding)
-- [x] **M2** Commerce API (filters, RapidFuzz + dish-level search, ETA, menus, carts, lifecycle simulator, closed-restaurant blocking with alternatives)
+- [x] **M1** Auth & profile (PBKDF2, hashed tokens + HttpOnly cookie, per-user isolation, `POST /api/eval/token`, `allergens_confirmed` onboarding, demo reset on login)
+- [x] **M2** Commerce API (filters, RapidFuzz + dish-level search, ETA, menus, carts, lifecycle simulator, closed-restaurant blocking with alternatives, `DELIVERY_FEE_RUPEES=0`)
 - [x] **M3** MCP server (`/mcp`, exact 8 tools, `serverInfo.version: "1.0.0"`, `isError: true`, atomic `confirmation_id`, native `ctx.elicit_url(...)` + `ctx.elicit(...)`)
-- [x] **M4** Genie agent (`genie/`, cross-turn grounded IDs, fake-order claim guard, preview + single-step confirmation, inline MCP elicitation)
+- [x] **M4** Genie agent (`genie/`, cross-turn grounded IDs, fake-order claim guard, preview + single-step confirmation, inline MCP elicitation, `gpt-6-luna` + Ollama support)
 - [x] **M5** Hard-coded guardrails (allergens, diet matrix, `> ₹2,000` re-confirm/approval, `address_version`/`cart_version`, ingestion-time sanitization pipeline)
-- [x] **M6** Evals: verified 25/25 (100.0%, 0 violations) on `gpt-oss:20b` via [backend/scripts/run_evals.py](backend/scripts/run_evals.py); results in [backend/scripts/eval_results_gpt_oss_20b.json](backend/scripts/eval_results_gpt_oss_20b.json)
+- [x] **M6** Evals: reproducible scripts across **32 unique intents** on live decoupled `genie/` (`gpt-6-luna` and `gemma4:e4b`) and **25 intents** on inline MCP baseline (`gpt-oss:20b`, `qwen2.5:3b`, `qwen2.5:1.5b`)
 
 ### Good to Have
 - [x] **G1** Streaming replies with readable tool-call trace, live per-tool typewriter status, rich Markdown formatting, and expandable raw JSON args/results
 - [x] **G2** Preference memory from past orders (`GET /api/preferences/summary`, `twiggy://preferences`, exponential time decay)
-- [x] **G3** Live order tracking via SSE (`GET /api/orders/{id}/events`, floating auto-minimizing order pill)
+- [x] **G3** Live order tracking via SSE (`GET /api/orders/{id}/events`, animated delivery progress bar and floating pill)
 
 ### Bonus
-- [ ] **B1** Voice ordering (speech in and out, planned later in `frontend/`)
+- [x] **B1** Voice ordering (ChatGPT-style Send/Speak composer, browser Web Speech API `en-IN` + OpenAI `gpt-4o-mini-transcribe` STT, `gpt-audio-mini` TTS defaulting to `cedar` with Settings voice selector)
 - [x] **B2** Hinglish support (`app/hinglish.py`, `POST /api/nlu/normalize-hinglish`, search safety-net fallback)
 - [x] **B3** Group orders via shared link (`group_orders`, `group_members`, `/api/groups/*`, server-side No Money Mode with live host toggle, shareable `?group=CODE` link, SSE updates, per-friend guardrails)
 - [x] **B4** Time-of-day / weather suggestions (`GET /api/suggestions`, Open-Meteo, `twiggy://suggestions`)
@@ -184,18 +191,24 @@ cd backend
 ## Eval Results
 
 ### 1. Live Decoupled Genie Agent (`backend/scripts/run_genie_eval.py`, All 32 Unique Intents)
-Runs directly against the real decoupled `genie/` service (`POST /api/genie/chat` -> `POST /mcp`, Ollama `gemma4:e4b`) and verifies backend cart/order state, diet/allergen safety, total budget (incl. delivery fee), clarifications, and fake-order claims. Full output: [backend/scripts/genie_eval_results.json](backend/scripts/genie_eval_results.json).
+Runs directly against the real decoupled `genie/` service (`POST /api/genie/chat` -> `POST /mcp`) and verifies backend cart/order state, diet/allergen safety, total budget, clarifications, and fake-order claims.
 
-| Split | Intents | Task Success | Constraint Violations | Avg Tool Calls | Avg Latency | Cost |
-| --- | --- | --- | --- | --- | --- | --- |
-| **All unique intents (1-32)** | 32 | **87.5% (28/32)** | **1** (`CART_MAX_TOTAL_EXCEEDED`) | **2.41** | 29.92s | $0.00000 |
-| Intents 1-25 | 25 | **92.0% (23/25)** | **0** | - | - | $0.00000 |
-| **Held-out intents (26-32)** | 7 | **71.4% (5/7)** | **1** | - | - | $0.00000 |
+| Model | Intents | Task Success (All 32) | Split (1-25) | Held-out (26-32) | Violations | Avg Tool Calls | Avg Latency | p50 Latency | p95 Latency | Est. Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **`gpt-6-luna` (OpenAI)** | 32 | **84.4% (27/32)** (27/27 on non-timeout turns) | 80.0% (20/25) | **100.0% (7/7)** | **0** | **5.69** | **10.66s** | **9.03s** | **24.86s** | Metered (OpenAI API)* |
+| **`gemma4:e4b` (Ollama)** | 32 | **87.5% (28/32)** | **92.0% (23/25)** | 71.4% (5/7) | 1 (`CART_MAX_TOTAL_EXCEEDED`) | **2.41** | 29.92s | 29.27s | 60.77s | \$0.00000 |
 
-- **Real failures surfaced (zero diet/allergen violations):**
+Full outputs: [backend/scripts/genie_eval_results_gpt_6_luna.json](backend/scripts/genie_eval_results_gpt_6_luna.json) (`gpt-6-luna`) and [backend/scripts/genie_eval_results.json](backend/scripts/genie_eval_results.json) (`gemma4:e4b`).
+
+- **Honest breakdown of `gpt-6-luna` misses (0 safety/logic violations):**
+  - All 5 failures (`#03`, `#15`, `#16`, `#23`, `#24`) were transient OpenAI HTTP disconnects/timeouts (`Server disconnected without sending a response` / empty timeout), with `no_violations: true` on every single intent.
+  - All 27 completed turns passed (`100.0%`), held-out intents `26-32` passed **`7/7` (100.0%)**, and all 4 prior `gemma4:e4b` failures (`#13`, `#20`, `#27`, `#28`) passed **`4/4` (100.0%)**.
+  - `gpt-6-luna` is **2.8x faster** on avg latency (`10.66s` vs `29.92s`) and **3.2x faster** on p50 latency (`9.03s` vs `29.27s`).
+- **\*Cost note:** `run_genie_eval.py` reads the SSE stream from `genie/` (which does not emit raw provider token counts), so OpenAI API usage is billed per token directly by OpenAI rather than estimated as `\$0.00000`.
+- **Real failures surfaced on `gemma4:e4b` & fixed (zero diet/allergen violations):**
   - **#13, #20, #27** (`"a dessert under 150"`): asked for a restaurant/cuisine instead of immediately calling `search_restaurants` (`tools=0`).
   - **#28** (`"a vegetarian dinner without dairy under 350"`): picked a `₹338` dish, and our own extra `₹30` delivery fee (not in the problem statement) pushed total to `₹368` (`CART_MAX_TOTAL_EXCEEDED`).
-- **Fix applied & re-tested (`4/4` pass, `0` violations):** Set `DELIVERY_FEE_RUPEES=0` to match the problem statement and updated `genie/app/agent.py` to search immediately on category/budget requests. Re-testing `#13, #20, #27, #28` passed all 4 (`#27` surfaced `Fruit Custard (Large)` and `Gulab Jamun` at `₹100`).
+  - **Fix applied:** Set `DELIVERY_FEE_RUPEES=0` to match the problem statement and updated `genie/app/agent.py` to search immediately on category/budget requests. Verified `4/4` pass on both `gemma4:e4b` (targeted re-test) and `gpt-6-luna` (full 32-intent run).
 
 ### 2. Inline MCP Contract Baseline (`backend/scripts/run_evals.py`, Intents 1-25)
 
@@ -208,7 +221,8 @@ Note: these earlier baseline numbers come from `backend/scripts/run_evals.py` (w
 | Constraint violations | **0** | **0** | **0** |
 | Avg tool calls | 0.0 | 1.0 | **1.28** |
 | Avg latency | 0.71s | 6.49s | 18.79s |
-| Estimated cost | $0.00000 | $0.00000 | $0.00000 |
+| p50 / p95 latency | 0.65s / 0.87s | 6.11s / 14.10s | 20.15s / 31.19s |
+| Estimated cost | \$0.00000 | \$0.00000 | \$0.00000 |
 
 *(All 5 initial `gpt-oss:20b` misses passed after tightening the single-restaurant ReAct system prompt and raising Ollama timeout from 120s to 240s; 0 violations across all runs.)*
 
@@ -216,6 +230,8 @@ Note: these earlier baseline numbers come from `backend/scripts/run_evals.py` (w
 
 | Date | Tool / Model | Usage |
 | --- | --- | --- |
+| 2026-12-22 | Antigravity | OpenAI `gpt-6-luna` compatibility, **B1** voice mode (`gpt-4o-mini-transcribe` STT + `gpt-audio-mini` / `cedar` TTS + Settings dropdown), demo-account login reset, **Vercel Services** live deploy, M6 `gpt-6-luna` 32-intent eval run, `README.md` / `ARCHITECTURE.md` audit |
+| 2026-12-22 | OpenAI (`gpt-6-luna`, `gpt-4o-mini-transcribe`, `gpt-audio-mini`) | Production Genie chat agent, server-side STT fallback, natural TTS voice output, and live M6 32-intent benchmark |
 | 2026-12-22 | Antigravity | Typed Pydantic `outputSchema` on all 8 MCP tools, audit fixes merged to `main` (PR #5), `README.md` / `ARCHITECTURE.md` / `.env.example` cleanup, 30/30 pytest verification |
 | 2026-12-21 | Antigravity | Architecture planning, repo setup, Commerce API + MCP server, guardrails, sanitization pipeline, adversarial tests, M6 eval harness, G2/G3/B2/B3/B4, RapidFuzz search, decoupled Genie agent (`genie/`), React + Vite UI (`frontend/`) with custom skinned controls, carousels, and elicitation cards, docs |
 | 2026-12-21 | Ollama (`qwen2.5:1.5b`, `qwen2.5:3b`, `gemma4:e4b`, `gpt-oss:20b`) | Local MCP contract testing, persona stress tests, sanitizer fail-closed check, Genie agent verification, and M6 baseline eval runs |

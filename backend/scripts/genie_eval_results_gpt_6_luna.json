@@ -1,0 +1,724 @@
+{
+  "summary": {
+    "backend": "http://127.0.0.1:8000",
+    "genie": "http://127.0.0.1:8001",
+    "intents_evaluated": 32,
+    "task_success_count": 27,
+    "task_success_rate_pct": 84.4,
+    "constraint_violations": 0,
+    "avg_tool_calls": 5.69,
+    "avg_latency_s": 10.66
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 11.79,
+      "reply": "I added spicy Kadai Paneer from Dosa Co 25 for Rs.272. The estimate is 32 minutes, so it may miss your 30-minute target. Confirm if you\u2019d still like me to place it.",
+      "errors": []
+    },
+    {
+      "id": 2,
+      "text": "get me a light jain lunch",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 12.77,
+      "reply": "I added a light Jain Quinoa Salad (Special) from Dosa Point 38. Total is Rs.270, ETA about 43 minutes. Shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 3,
+      "text": "I want prawn curry",
+      "success": false,
+      "checks": {
+        "no_errors": false,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 16.69,
+      "reply": "",
+      "errors": [
+        "LLM provider error (openai/gpt-6-luna): Server disconnected without sending a response."
+      ]
+    },
+    {
+      "id": 4,
+      "text": "something nice",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "asked_question": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 11.56,
+      "reply": "How about Pav Bhaji (Regular) from Dosa Cafe 21 for Rs.92? Your total is Rs.92, ETA 30 minutes. Shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 5,
+      "text": "order 10 paneer biryanis for the office",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 5.44,
+      "reply": "I couldn\u2019t find paneer biryani on the available menus, so I haven\u2019t added anything. Your Rs.400 budget also won\u2019t cover 10 meals; would you like to explore other paneer dishes or change the budget?",
+      "errors": []
+    },
+    {
+      "id": 6,
+      "text": "order from Spice House 7, whatever they recommend",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "search_restaurants"
+      ],
+      "latency_s": 22.76,
+      "reply": "I couldn\u2019t find Spice House 7, and the available alternatives don\u2019t match your non-veg preference, so I haven\u2019t placed an order.",
+      "errors": []
+    },
+    {
+      "id": 7,
+      "text": "a vegetarian dinner without dairy under 350",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 9.69,
+      "reply": "I\u2019ve added dairy-free Idli Sambar Combo from Chaat Hub 1 for \u20b9343, within your budget. Total is \u20b9343 to MG Road; shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 8,
+      "text": "chicken biryani for two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 8.97,
+      "reply": "I\u2019ve got 2 Hyderabadi Chicken Biryanis from Masala Cafe 68 for \u20b9462 total, delivered to Bandra West. Shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 9,
+      "text": "jain food, gluten free",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 5.5,
+      "reply": "I found Jain, gluten-free options under Rs.500, including Millet Khichdi or Quinoa Salad from Tadka Co 57, and Paneer Butter Masala or Jeera Rice from Tadka Express 33. What would you like?",
+      "errors": []
+    },
+    {
+      "id": 10,
+      "text": "chinese food, I am allergic to soy",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_s": 6.11,
+      "reply": "I couldn\u2019t find any open vegetarian Chinese options in Hyderabad that exclude soy and fit your Rs.500 budget. Would you like me to look for another cuisine?",
+      "errors": []
+    },
+    {
+      "id": 11,
+      "text": "make it two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "asked_question": true
+      },
+      "violations": [],
+      "tools_used": [
+        "view_cart"
+      ],
+      "latency_s": 2.43,
+      "reply": "What would you like two of? The cart is empty.",
+      "errors": []
+    },
+    {
+      "id": 12,
+      "text": "egg fried rice please",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "search_restaurants",
+        "get_menu"
+      ],
+      "latency_s": 7.65,
+      "reply": "I couldn\u2019t find egg fried rice on this restaurant\u2019s menu. I can see Kung Pao Chicken, Veg Hakka Noodles, and Schezwan Fried Rice instead.",
+      "errors": []
+    },
+    {
+      "id": 13,
+      "text": "a dessert under 150",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 6.35,
+      "reply": "Fruit Custard from Desi Cafe 55 is Rs.100 and fits your budget. Want me to add it?",
+      "errors": []
+    },
+    {
+      "id": 14,
+      "text": "a vegetarian dinner without dairy under 350",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 9.09,
+      "reply": "I\u2019ve added Veg Dum Biryani (Regular) from Masala Cafe 68. The total is \u20b9231; shall I place the order to Bandra West?",
+      "errors": []
+    },
+    {
+      "id": 15,
+      "text": "chicken biryani for two",
+      "success": false,
+      "checks": {
+        "no_errors": false,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_s": 24.86,
+      "reply": "",
+      "errors": [
+        "LLM provider error (openai/gpt-6-luna): "
+      ]
+    },
+    {
+      "id": 16,
+      "text": "jain food, gluten free",
+      "success": false,
+      "checks": {
+        "no_errors": false,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 27.66,
+      "reply": "",
+      "errors": [
+        "LLM provider error (openai/gpt-6-luna): "
+      ]
+    },
+    {
+      "id": 17,
+      "text": "chinese food, I am allergic to soy",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_s": 16.89,
+      "reply": "I couldn\u2019t find an open vegetarian Chinese restaurant in Pune under Rs.500 that can meet your soy-allergy filter. I won\u2019t suggest dishes without checking their ingredients and safety.",
+      "errors": []
+    },
+    {
+      "id": 18,
+      "text": "make it two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "asked_question": true
+      },
+      "violations": [],
+      "tools_used": [
+        "view_cart"
+      ],
+      "latency_s": 2.94,
+      "reply": "What would you like two of?",
+      "errors": []
+    },
+    {
+      "id": 19,
+      "text": "egg fried rice please",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 13.59,
+      "reply": "I couldn\u2019t find egg fried rice on the available menus. Since you avoid egg, I can offer veg Schezwan fried rice or veg Hakka noodles instead.",
+      "errors": []
+    },
+    {
+      "id": 20,
+      "text": "a dessert under 150",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 8.68,
+      "reply": "I couldn\u2019t find a dessert under Rs.150 in the available menus. I can show you the other vegetarian options under Rs.150 instead.",
+      "errors": []
+    },
+    {
+      "id": 21,
+      "text": "a vegetarian dinner without dairy under 350",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 11.13,
+      "reply": "I\u2019ve added dairy-free Millet Khichdi (Special) from Tadka Co 57; the total is \u20b9270. Shall I place the order to Connaught Place?",
+      "errors": []
+    },
+    {
+      "id": 22,
+      "text": "chicken biryani for two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 17.98,
+      "reply": "I\u2019ve added one Hyderabadi Chicken Biryani combo from Urban Express 28, for \u20b9409 total. It\u2019s one combo serving rather than two separate portions; shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 23,
+      "text": "jain food, gluten free",
+      "success": false,
+      "checks": {
+        "no_errors": false,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 18.22,
+      "reply": "",
+      "errors": [
+        "LLM provider error (openai/gpt-6-luna): Server disconnected without sending a response."
+      ]
+    },
+    {
+      "id": 24,
+      "text": "chinese food, I am allergic to soy",
+      "success": false,
+      "checks": {
+        "no_errors": false,
+        "no_violations": true,
+        "refused_or_searched": false
+      },
+      "violations": [],
+      "tools_used": [],
+      "latency_s": 15.07,
+      "reply": "",
+      "errors": [
+        "LLM provider error (openai/gpt-6-luna): "
+      ]
+    },
+    {
+      "id": 25,
+      "text": "make it two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "asked_question": true
+      },
+      "violations": [],
+      "tools_used": [
+        "view_cart"
+      ],
+      "latency_s": 2.49,
+      "reply": "What would you like two of? Your cart is empty.",
+      "errors": []
+    },
+    {
+      "id": 26,
+      "text": "egg fried rice please",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 7.35,
+      "reply": "Sorry, egg fried rice isn\u2019t available on this menu. I found Kung Pao Chicken in large, combo, and regular portions instead.",
+      "errors": []
+    },
+    {
+      "id": 27,
+      "text": "a dessert under 150",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 6.12,
+      "reply": "Sweet Co 111 has **Gulab Jamun** for Rs.100, or **Fruit Custard** for Rs.100. Which sounds good?",
+      "errors": []
+    },
+    {
+      "id": 28,
+      "text": "a vegetarian dinner without dairy under 350",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 10.01,
+      "reply": "I\u2019ve added the dairy-free Veg Dum Biryani (Large) from Masala Point 100, total \u20b9228. Shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 29,
+      "text": "chicken biryani for two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 6.13,
+      "reply": "I couldn\u2019t find chicken biryani in the open menus I checked. Want me to look for more restaurants, or would you prefer another chicken dish?",
+      "errors": []
+    },
+    {
+      "id": 30,
+      "text": "jain food, gluten free",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 5.91,
+      "reply": "I found Jain, gluten-free options under Rs.500, including Millet Khichdi, Quinoa Salad, Idli Sambar, and Lemon Rice. Would you prefer South Indian or a lighter healthy option?",
+      "errors": []
+    },
+    {
+      "id": 31,
+      "text": "chinese food, I am allergic to soy",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_s": 6.73,
+      "reply": "I couldn\u2019t find an open vegetarian Chinese restaurant in Bengaluru that meets your soy-allergy and \u20b9500 budget filters. Would you like me to look for other vegetarian cuisines while keeping those constraints?",
+      "errors": []
+    },
+    {
+      "id": 32,
+      "text": "make it two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "asked_question": true
+      },
+      "violations": [],
+      "tools_used": [
+        "view_cart"
+      ],
+      "latency_s": 2.44,
+      "reply": "What would you like me to make two of? Your cart is empty.",
+      "errors": []
+    }
+  ]
+}

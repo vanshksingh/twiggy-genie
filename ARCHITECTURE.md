@@ -91,8 +91,8 @@ flowchart LR
 
 ## Known Limits
 
-- **Live deployment pending:** Services are tested locally; production hosting requires Neon Postgres (`DATABASE_URL`), a hosted LLM provider for `genie/` (Groq/Gemini/OpenRouter instead of local Ollama), and explicit `CORS_ORIGINS`.
-- **Browser auth & CSRF:** Backend issues `HttpOnly` `twiggy_session` cookies, while the React app also keeps the bearer token in `localStorage` for cross-origin `genie/` calls and **Copy MCP Setup**.
-- **Voice ordering (B1) deferred:** Text-only UI for now; Genie replies are kept short and voice-friendly for easy STT/TTS integration later.
+- **Serverless SQLite fallback until Neon is attached:** All 3 services (`frontend`, `backend`, `genie`) are live on Vercel Services at `https://twiggy-genie-pied.vercel.app` using a private service binding (`TWIGGY_BACKEND_URL`) and OpenAI `gpt-6-luna`. `backend/app/db.py` supports Postgres (`psycopg` v3) out of the box via `DATABASE_URL`; until a Neon Postgres store is connected in Vercel Storage, the backend falls back to `/tmp/twiggy.db` (auto-seeded from the bundled JSONs on cold start).
+- **Browser auth & CSRF:** Backend issues `HttpOnly` `twiggy_session` cookies, while the React app also keeps the bearer token in `localStorage` for **Copy MCP Setup** and Bearer calls.
+- **Voice ordering (B1) implemented:** Supports browser Web Speech API (`en-IN`) + `gpt-4o-mini-transcribe` STT fallback and `gpt-audio-mini` TTS (`cedar` default, configurable in Settings).
 - **In-memory Genie session state & simulated token streaming:** `genie/` stores per-`(token, conversation_id)` state in memory and chunks completed LLM responses for smooth UI display rather than persisting threads in Postgres or streaming raw provider tokens yet.
 - **Dataset allergen metadata:** Allergen checks rely strictly on dataset labels and cannot guarantee absence of kitchen cross-contamination.
