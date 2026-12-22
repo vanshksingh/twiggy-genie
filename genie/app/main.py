@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException
+import httpx
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agent import _chat_llm, _strip_fancy_dashes, run_genie_chat_stream
@@ -77,6 +78,93 @@ async def chat(payload: ChatRequest, authorization: str | None = Header(default=
         ),
         media_type="text/event-stream",
     )
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+    voice: str | None = Field(default=None, max_length=40)
+
+
+@app.post("/api/genie/transcribe")
+async def transcribe_audio(
+    file: UploadFile = File(...),
+    authorization: str | None = Header(default=None),
+):
+    """Transcribe user voice audio via OpenAI STT (fallback/upgrade to browser Web Speech API)."""
+    _extract_bearer(authorization)
+    s = get_settings()
+    if s.llm_provider != "openai" or not s.llm_api_key:
+        raise HTTPException(
+            status_code=501,
+            detail="Server speech-to-text requires LLM_PROVIDER=openai and LLM_API_KEY.",
+        )
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
+    if len(audio_bytes) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Audio file too large (max 15 MB).")
+
+    filename = file.filename or "speech.webm"
+    content_type = file.content_type or "audio/webm"
+    url = f"{s.llm_base_url.rstrip('/')}/audio/transcriptions"
+    headers = {"Authorization": f"Bearer {s.llm_api_key}"}
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            r = await client.post(
+                url,
+                headers=headers,
+                data={"model": s.stt_model},
+                files={"file": (filename, audio_bytes, content_type)},
+            )
+            if r.status_code >= 400:
+                raise HTTPException(status_code=502, detail=f"STT provider error ({r.status_code}): {r.text[:250]}")
+            data = r.json()
+            text = _strip_fancy_dashes(str(data.get("text") or "").strip())
+            return {"text": text, "model": s.stt_model}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"STT request failed: {exc}") from exc
+
+
+@app.post("/api/genie/speak")
+async def speak_text(
+    payload: SpeakRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Synthesize spoken Genie replies via OpenAI TTS as MP3 audio."""
+    _extract_bearer(authorization)
+    s = get_settings()
+    if s.llm_provider != "openai" or not s.llm_api_key:
+        raise HTTPException(
+            status_code=501,
+            detail="Server text-to-speech requires LLM_PROVIDER=openai and LLM_API_KEY.",
+        )
+    cleaned = _strip_fancy_dashes(payload.text).strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Nothing to speak.")
+    voice = (payload.voice or s.tts_voice or "coral").strip()
+    url = f"{s.llm_base_url.rstrip('/')}/audio/speech"
+    headers = {
+        "Authorization": f"Bearer {s.llm_api_key}",
+        "Content-Type": "application/json",
+    }
+    body = {
+        "model": s.tts_model,
+        "voice": voice,
+        "input": cleaned[:1200],
+        "response_format": "mp3",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            r = await client.post(url, headers=headers, json=body)
+            if r.status_code >= 400:
+                raise HTTPException(status_code=502, detail=f"TTS provider error ({r.status_code}): {r.text[:250]}")
+            return Response(content=r.content, media_type="audio/mpeg")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"TTS request failed: {exc}") from exc
 
 
 @app.post("/api/genie/support")

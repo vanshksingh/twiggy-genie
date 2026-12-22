@@ -110,6 +110,37 @@ export async function streamGenieChat(
   }
 }
 
+export async function transcribeAudio(token: string, blob: Blob, filename = 'speech.webm'): Promise<string> {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const resp = await fetch(`${GENIE_BASE}/api/genie/transcribe`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error((data && (data.detail || data.message)) || `Transcription failed (${resp.status})`);
+  }
+  return String(data.text || '').trim();
+}
+
+export async function speakGenieText(token: string, text: string, signal?: AbortSignal): Promise<Blob> {
+  const resp = await fetch(`${GENIE_BASE}/api/genie/speak`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+  if (!resp.ok) {
+    throw new Error(`TTS failed (${resp.status})`);
+  }
+  return resp.blob();
+}
+
 export async function subscribeSSE(
   path: string,
   token: string,

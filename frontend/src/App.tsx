@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  AudioLines,
+  Check,
   CloudSun,
   History,
+  Loader2,
   Menu,
   MessageSquare,
   PanelLeftClose,
@@ -13,11 +16,14 @@ import {
   Settings,
   ShoppingBag,
   Sparkles,
+  Square,
   Trash2,
   Users,
+  Volume2,
   X,
 } from 'lucide-react';
 import { apiFetch, streamGenieChat, subscribeSSE } from './api';
+import { useVoiceMode } from './hooks/useVoiceMode';
 import { AuthModal } from './components/AuthModal';
 import { CardCarousels } from './components/CardCarousels';
 import { CartGroupDrawer } from './components/CartGroupDrawer';
@@ -173,6 +179,13 @@ export default function App() {
   const [typedDoneIds, setTypedDoneIds] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement>(null);
   const activeOrderRef = useRef<string | null>(null);
+  const sendMessageRef = useRef<(text?: string) => void>(() => undefined);
+  const autoSpeakNextRef = useRef(false);
+
+  const voice = useVoiceMode(token, (spokenText) => {
+    autoSpeakNextRef.current = true;
+    sendMessageRef.current(spokenText);
+  });
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
   const messages = activeThread?.messages || [];
@@ -325,6 +338,9 @@ export default function App() {
     setInput('');
     setBannerExpandedManual(false);
     setSending(true);
+    const shouldSpeakReply = autoSpeakNextRef.current;
+    autoSpeakNextRef.current = false;
+    let streamedReply = '';
 
     // Bind every stream callback to the originating thread so switching chats never corrupts another thread.
     const originThreadId = activeThread.id;
@@ -381,6 +397,7 @@ export default function App() {
             );
           },
           onToken: (chunk) => {
+            streamedReply += chunk;
             mutateThreadMessages(originThreadId, (prev) =>
               prev.map((m) => (m.id === botId ? { ...m, content: m.content + chunk } : m)),
             );
@@ -403,6 +420,9 @@ export default function App() {
               prev.map((m) => (m.id === botId ? { ...m, streaming: false, ...(elapsedMs !== undefined ? { elapsedMs } : {}) } : m)),
             );
             setSending(false);
+            if (shouldSpeakReply && streamedReply.trim()) {
+              void voice.speak(streamedReply.trim(), botId);
+            }
           },
         },
         originThreadId,
@@ -422,6 +442,7 @@ export default function App() {
       setSending(false);
     }
   };
+  sendMessageRef.current = sendMessage;
 
   const updateQty = async (dishId: string, qty: number) => {
     if (!token) return;
@@ -616,31 +637,140 @@ export default function App() {
     return `Reorder - ${list} from ${o.restaurant_name}`;
   };
 
+  const hasText = input.trim().length > 0;
+  const isListening = voice.voiceState === 'listening';
+  const isTranscribing = voice.voiceState === 'transcribing';
+  const isSpeaking = voice.voiceState === 'speaking';
+
   const composerForm = (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        sendMessage();
-      }}
-      className="w-full max-w-3xl mx-auto flex items-center gap-2 rounded-2xl border-[1.5px] border-stone-200/90 bg-white/95 backdrop-blur-md p-2 pl-4 shadow-lg shadow-stone-900/5 hover:border-stone-300 focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-500/12 focus-within:shadow-orange-200/40 transition-all duration-200"
-    >
-      <input
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        onFocus={() => setComposerFocused(true)}
-        onBlur={() => setComposerFocused(false)}
-        disabled={sending}
-        placeholder="Ask Genie in English or Hinglish..."
-        className="flex-1 bg-transparent text-[15px] text-stone-900 placeholder-stone-400 focus:outline-none"
-      />
-      <button
-        type="submit"
-        disabled={sending || !input.trim()}
-        className="tw-btn-primary inline-flex items-center gap-1.5 rounded-xl disabled:opacity-40 px-4 py-2 text-sm font-extrabold cursor-pointer"
+    <div className="w-full max-w-3xl mx-auto space-y-2">
+      {(isSpeaking || voice.voiceError) && (
+        <div className="flex items-center justify-center">
+          {isSpeaking ? (
+            <button
+              type="button"
+              onClick={voice.stopSpeaking}
+              className="tw-press inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50/95 backdrop-blur px-3.5 py-1.5 text-xs font-bold text-orange-700 shadow-sm cursor-pointer"
+            >
+              <span className="inline-flex items-end gap-0.5 h-3">
+                <span className="w-0.5 h-2 rounded-full bg-orange-500 animate-pulse" />
+                <span className="w-0.5 h-3 rounded-full bg-orange-500 animate-pulse [animation-delay:120ms]" />
+                <span className="w-0.5 h-1.5 rounded-full bg-orange-500 animate-pulse [animation-delay:240ms]" />
+              </span>
+              Genie is speaking
+              <Square className="h-3 w-3 fill-current" />
+              Stop
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3.5 py-1 text-xs font-medium text-red-700">
+              <span>{voice.voiceError}</span>
+              <button
+                type="button"
+                onClick={() => voice.setVoiceError('')}
+                className="text-red-500 hover:text-red-800 cursor-pointer"
+                aria-label="Dismiss voice notice"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (isListening) {
+            voice.finishListening();
+            return;
+          }
+          if (hasText) {
+            sendMessage();
+          } else if (!sending && !isTranscribing) {
+            voice.startListening();
+          }
+        }}
+        className={`w-full flex items-center gap-2 rounded-2xl border-[1.5px] bg-white/95 backdrop-blur-md p-2 pl-4 shadow-lg shadow-stone-900/5 transition-all duration-200 ${
+          isListening
+            ? 'border-orange-500 ring-4 ring-orange-500/15 shadow-orange-200/50'
+            : 'border-stone-200/90 hover:border-stone-300 focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-500/12 focus-within:shadow-orange-200/40'
+        }`}
       >
-        <Send className="h-4 w-4" /> Send
-      </button>
-    </form>
+        {isListening ? (
+          <>
+            <span className="inline-flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
+              <span className="w-1 h-2.5 rounded-full bg-orange-500 animate-pulse" />
+              <span className="w-1 h-4 rounded-full bg-orange-500 animate-pulse [animation-delay:100ms]" />
+              <span className="w-1 h-3 rounded-full bg-orange-500 animate-pulse [animation-delay:200ms]" />
+            </span>
+            <div className="flex-1 min-w-0 text-[15px] text-stone-800 truncate">
+              {voice.liveTranscript || <span className="text-stone-400">Listening... speak your craving</span>}
+            </div>
+            <button
+              type="button"
+              onClick={voice.cancelListening}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-800 transition cursor-pointer shrink-0"
+              aria-label="Cancel voice input"
+              title="Cancel"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <button
+              type="submit"
+              className="tw-btn-primary inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl text-sm font-extrabold cursor-pointer shrink-0"
+              aria-label="Finish and send voice message"
+            >
+              <Check className="h-4 w-4 shrink-0" /> Done
+            </button>
+          </>
+        ) : isTranscribing ? (
+          <>
+            <Loader2 className="h-4 w-4 text-orange-500 animate-spin shrink-0" />
+            <div className="flex-1 text-[15px] text-stone-500">Transcribing your voice...</div>
+            <button
+              type="button"
+              onClick={voice.cancelListening}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 cursor-pointer shrink-0"
+              aria-label="Cancel transcription"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </>
+        ) : (
+          <>
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onFocus={() => setComposerFocused(true)}
+              onBlur={() => setComposerFocused(false)}
+              disabled={sending}
+              placeholder="Ask Genie in English or Hinglish..."
+              className="flex-1 bg-transparent text-[15px] text-stone-900 placeholder-stone-400 focus:outline-none"
+            />
+            {hasText ? (
+              <button
+                type="submit"
+                disabled={sending}
+                className="tw-btn-primary inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl disabled:opacity-40 text-sm font-extrabold cursor-pointer shrink-0"
+                aria-label="Send message"
+              >
+                <Send className="h-4 w-4 shrink-0" /> Send
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={sending}
+                className="inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white disabled:opacity-40 text-sm font-extrabold transition cursor-pointer shrink-0 shadow-xs"
+                aria-label="Speak to Genie"
+                title="Voice mode"
+              >
+                <AudioLines className="h-4 w-4 shrink-0" /> Speak
+              </button>
+            )}
+          </>
+        )}
+      </form>
+    </div>
   );
 
   return (
@@ -1013,12 +1143,43 @@ export default function App() {
                       <ExecutionTimeline activity={m.activity} toolCalls={m.toolCalls || []} elapsedMs={m.elapsedMs} streaming={m.streaming} />
 
                       {m.content && (
-                        <div className="max-w-[95%] sm:max-w-[92%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs bg-white text-stone-900 border border-stone-200 rounded-tl-sm animate-bubble-pop">
-                          <TypewriterRichText
-                            content={m.content}
-                            animate={Boolean(liveMsgIds[m.id] || m.streaming)}
-                            onComplete={() => setTypedDoneIds((prev) => ({ ...prev, [m.id]: true }))}
-                          />
+                        <div className="flex flex-col items-start gap-1 max-w-[95%] sm:max-w-[92%]">
+                          <div className="rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs bg-white text-stone-900 border border-stone-200 rounded-tl-sm animate-bubble-pop">
+                            <TypewriterRichText
+                              content={m.content}
+                              animate={Boolean(liveMsgIds[m.id] || m.streaming)}
+                              onComplete={() => setTypedDoneIds((prev) => ({ ...prev, [m.id]: true }))}
+                            />
+                          </div>
+                          {!m.streaming && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (voice.speakingMsgId === m.id) {
+                                  voice.stopSpeaking();
+                                } else {
+                                  void voice.speak(m.content, m.id);
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
+                                voice.speakingMsgId === m.id
+                                  ? 'bg-orange-100 text-orange-700'
+                                  : 'text-stone-400 hover:bg-stone-100 hover:text-stone-700'
+                              }`}
+                              title={voice.speakingMsgId === m.id ? 'Stop reading' : 'Read aloud'}
+                              aria-label={voice.speakingMsgId === m.id ? 'Stop reading' : 'Read aloud'}
+                            >
+                              {voice.speakingMsgId === m.id ? (
+                                <>
+                                  <Square className="h-2.5 w-2.5 fill-current" /> Stop
+                                </>
+                              ) : (
+                                <>
+                                  <Volume2 className="h-3 w-3" /> Read
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       )}
 

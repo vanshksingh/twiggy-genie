@@ -11,6 +11,10 @@ class GenieSettings(BaseSettings):
     llm_base_url: str = "http://127.0.0.1:11434"
     llm_model: str = "qwen2.5:3b"
     llm_api_key: str = ""
+    llm_reasoning_effort: str = ""  # e.g. "none" for gpt-6-luna / gpt-5.6-luna tool calling
+    stt_model: str = "gpt-4o-mini-transcribe"
+    tts_model: str = "gpt-4o-mini-tts"
+    tts_voice: str = "coral"
     cors_origins: str = "*"
     max_tool_turns: int = 10
 
