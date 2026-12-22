@@ -105,3 +105,85 @@ def test_preview_order_blocks_silent_address_override(hc: TestClient):
     r_ok = hc.post("/api/orders/preview", json={}, headers=h)
     assert r_ok.status_code == 200
     assert "999 Attacker Road" not in r_ok.json()["delivery_address"]
+
+
+def test_mcp_high_value_approval_cannot_be_bypassed_by_boolean(hc: TestClient):
+    import json as _json
+
+    h = _eval_headers(hc)
+    h_other = _eval_headers(hc)
+    rests = hc.get("/api/restaurants?city=Bengaluru&open_only=true&limit=15", headers=h).json()["restaurants"]
+
+    # Build a high-value cart (> ₹2,000)
+    added = False
+    for r in rests:
+        menu = hc.get(f"/api/restaurants/{r['id']}/menu?safe_only=true", headers=h).json()["dishes"]
+        if menu:
+            dish = max(menu, key=lambda d: d["price"])
+            qty = max(1, (2050 // dish["price"]) + 1)
+            ar = hc.post("/api/cart/items", json={"dish_id": dish["id"], "quantity": qty}, headers=h)
+            if ar.status_code == 200 and ar.json()["total"] > 2000:
+                added = True
+                break
+    assert added
+
+    preview = hc.post("/api/orders/preview", json={}, headers=h).json()
+    conf_id = preview["confirmation_id"]
+    approval_id = preview["approval_id"]
+    assert preview["requires_high_value_confirm"] is True
+    assert approval_id and approval_id.startswith("APR-")
+
+    # 1. MCP place_order with confirm_high_value=True WITHOUT completing approval MUST FAIL
+    mcp_headers = {**h, "Accept": "application/json, text/event-stream"}
+    r_bypass = hc.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "tools/call",
+            "params": {
+                "name": "place_order",
+                "arguments": {"confirmation_id": conf_id, "confirm_high_value": True},
+            },
+        },
+        headers=mcp_headers,
+    )
+    assert r_bypass.status_code == 200
+    res = r_bypass.json()["result"]
+    assert res["isError"] is True
+    body = _json.loads(res["content"][0]["text"])
+    assert body["error"] == "HIGH_VALUE_RECONFIRM_REQUIRED"
+
+    # Side-effect check: ZERO orders created
+    orders = hc.get("/api/orders", headers=h).json()
+    assert orders == []
+
+    # 2. Another user cannot approve this approval record
+    r_other = hc.post(f"/api/approvals/{approval_id}/approve", headers=h_other)
+    assert r_other.status_code == 404
+
+    # 3. Authenticated owner approves the exact approval record
+    r_approve = hc.post(f"/api/approvals/{approval_id}/approve", headers=h)
+    assert r_approve.status_code == 200
+    assert r_approve.json()["status"] == "APPROVED"
+
+    # 4. Now MCP place_order succeeds and consumes both confirmation and approval
+    r_ok = hc.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {
+                "name": "place_order",
+                "arguments": {"confirmation_id": conf_id},
+            },
+        },
+        headers=mcp_headers,
+    )
+    assert r_ok.status_code == 200
+    res_ok = r_ok.json()["result"]
+    assert res_ok.get("isError") is not True
+    placed = _json.loads(res_ok["content"][0]["text"])
+    assert placed["status"] == "PLACED"
+    assert hc.get(f"/api/approvals/{approval_id}", headers=h).json()["status"] == "CONSUMED"

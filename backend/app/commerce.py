@@ -674,9 +674,8 @@ def preview_order(db: Session, user: User, delivery_address: str | None = None) 
     approval_id: str | None = None
     approval_url: str | None = None
     if approval_required:
-        import hashlib
         approval_id = f"APR-{secrets.token_hex(6).upper()}"
-        challenge_hash = hashlib.sha256(f"{approval_id}:{conf_id}:{user.id}:{total_paise}".encode("utf-8")).hexdigest()
+        challenge_hash = _approval_challenge_hash(approval_id, conf_id, user.id, total_paise, cart_hash, address)
         approval_url = f"{settings.public_base_url.rstrip('/')}/approve/{approval_id}"
         db.add(
             PendingApproval(
@@ -696,7 +695,7 @@ def preview_order(db: Session, user: User, delivery_address: str | None = None) 
     if high_value:
         msg = (
             f"HIGH VALUE ORDER (₹{cart.total} > ₹{threshold}). Human approval required via "
-            f"{approval_url} (or explicit re-confirmation) before calling place_order with confirmation_id='{conf_id}'."
+            f"{approval_url} before calling place_order with confirmation_id='{conf_id}'."
         )
     elif approval_required:
         msg = (
@@ -729,6 +728,34 @@ def preview_order(db: Session, user: User, delivery_address: str | None = None) 
         approval_url=approval_url,
         message=msg,
     )
+
+
+def _approval_challenge_hash(
+    approval_id: str,
+    conf_id: str,
+    user_id: str,
+    total_paise: int,
+    cart_hash: str,
+    delivery_address: str,
+) -> str:
+    import hashlib
+
+    payload = f"{approval_id}:{conf_id}:{user_id}:{total_paise}:{cart_hash}:{delivery_address}"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _verify_approval_snapshot(approval: PendingApproval, conf: OrderConfirmation, user: User) -> bool:
+    import hmac
+
+    expected = _approval_challenge_hash(
+        approval.id,
+        conf.id,
+        user.id,
+        conf.total_paise,
+        conf.cart_hash,
+        conf.delivery_address,
+    )
+    return hmac.compare_digest(approval.challenge_hash or "", expected)
 
 
 def _approval_to_out(db: Session, approval: PendingApproval) -> ApprovalOut:
@@ -779,11 +806,27 @@ def approve_pending_approval(db: Session, user: User, approval_id: str) -> Appro
     if approval.status == "REJECTED":
         raise GuardrailError("APPROVAL_REJECTED", "This approval request was already rejected.", status_code=409)
 
+    conf = db.get(OrderConfirmation, approval.preview_id)
+    if not conf or conf.user_id != user.id:
+        raise GuardrailError("APPROVAL_NOT_FOUND", "Approval request is not bound to a valid preview for this user.", status_code=404)
+    if conf.used_at is not None or conf.status == "CONSUMED":
+        raise GuardrailError("CONFIRMATION_ALREADY_USED", "This order preview has already been consumed.", status_code=409)
+    conf_expires = ensure_utc(conf.expires_at)
+    if conf_expires is None or conf_expires <= datetime.now(timezone.utc):
+        approval.status = "EXPIRED"
+        db.commit()
+        raise GuardrailError("CONFIRMATION_EXPIRED", "This order preview has expired. Preview the order again.", status_code=400)
+    if not _verify_approval_snapshot(approval, conf, user):
+        raise GuardrailError(
+            "APPROVAL_SNAPSHOT_MISMATCH",
+            "Approval challenge does not match the immutable order snapshot. Preview the order again.",
+            status_code=409,
+        )
+
     now = utcnow()
     approval.status = "APPROVED"
     approval.approved_at = now
-    conf = db.get(OrderConfirmation, approval.preview_id)
-    if conf and conf.status == "PENDING":
+    if conf.status == "PENDING":
         conf.status = "APPROVED"
     db.commit()
     db.refresh(approval)
@@ -853,20 +896,34 @@ def place_order(
             status_code=409,
         )
 
-    # Check pending human approval (URL-mode MCP elicitation gate)
+    # Check pending human approval (server-side PendingApproval record bound to confirmation_id & snapshot).
+    # A caller-supplied boolean (confirm_high_value) is NEVER accepted as proof of human approval.
     settings = get_settings()
+    now_utc = datetime.now(timezone.utc)
     approval = db.scalar(
         select(PendingApproval)
-        .where(PendingApproval.preview_id == conf.id, PendingApproval.user_id == user.id)
+        .where(
+            PendingApproval.preview_id == conf.id,
+            PendingApproval.user_id == user.id,
+            PendingApproval.operation == "place_order",
+        )
         .order_by(PendingApproval.created_at.desc())
     )
-    approval_approved = bool(approval and approval.status == "APPROVED")
+    approval_expires = ensure_utc(approval.expires_at) if approval else None
+    approval_approved = bool(
+        approval
+        and approval.status == "APPROVED"
+        and approval.approved_at is not None
+        and approval_expires is not None
+        and approval_expires > now_utc
+        and _verify_approval_snapshot(approval, conf, user)
+    )
 
     if settings.approval_mode == "always" and not approval_approved:
         url = f"{settings.public_base_url.rstrip('/')}/approve/{approval.id}" if approval else None
         raise GuardrailError(
             code="HUMAN_APPROVAL_REQUIRED",
-            message="Human approval is required before placing this order.",
+            message="Human approval via the Twiggy approval page is required before placing this order.",
             status_code=403,
             details={
                 "status": "approval_required",
@@ -881,14 +938,15 @@ def place_order(
             },
         )
 
-    if conf.requires_high_value_confirm and not (approval_approved or confirm_high_value):
+    if conf.requires_high_value_confirm and not approval_approved:
         threshold = settings.high_value_order_threshold
         url = f"{settings.public_base_url.rstrip('/')}/approve/{approval.id}" if approval else None
         raise GuardrailError(
             code="HIGH_VALUE_RECONFIRM_REQUIRED",
             message=(
                 f"Order total ₹{conf.total} exceeds ₹{threshold}. "
-                "Explicit user re-confirmation or approval via the Twiggy approval page is required."
+                "Verified human approval via the Twiggy approval page is required before placing this order. "
+                "Caller-supplied confirm_high_value cannot substitute for approval."
             ),
             status_code=400,
             details={
@@ -943,12 +1001,24 @@ def place_order(
             status_code=409,
         )
 
-    if approval and approval.status == "APPROVED":
-        db.execute(
+    if approval and approval_approved:
+        approval_claim = db.execute(
             update(PendingApproval)
-            .where(PendingApproval.id == approval.id, PendingApproval.status == "APPROVED")
+            .where(
+                PendingApproval.id == approval.id,
+                PendingApproval.user_id == user.id,
+                PendingApproval.preview_id == conf.id,
+                PendingApproval.status == "APPROVED",
+            )
             .values(status="CONSUMED", consumed_at=now)
         )
+        if approval_claim.rowcount != 1:
+            db.rollback()
+            raise GuardrailError(
+                code="APPROVAL_ALREADY_USED",
+                message="This approval has already been consumed by another request.",
+                status_code=409,
+            )
 
     order_id = f"ORD-{secrets.token_hex(5).upper()}"
     order = Order(

@@ -788,6 +788,13 @@ export default function App() {
     if (!token || !targetPreview) return;
     setCartError('');
     try {
+      if (targetPreview.requires_high_value_confirm && hvConfirm && targetPreview.approval_id) {
+        await apiFetch(
+          `/api/approvals/${targetPreview.approval_id}/approve`,
+          { method: 'POST' },
+          token,
+        );
+      }
       await apiFetch<OrderRecord>(
         '/api/orders',
         {
