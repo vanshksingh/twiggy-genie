@@ -20,6 +20,7 @@ import { apiFetch, subscribeSSE } from '../api';
 import { getSavedPaymentMethod, PAYMENT_METHODS, PaymentMethodId, setSavedPaymentMethod } from '../payment';
 import { Cart, GroupView, OrderPreview, UserProfile } from '../types';
 import { AnimatedDrawer, SkinnedToggle } from './SkinnedControls';
+import { GroupDishPicker } from './GroupDishPicker';
 
 interface CartGroupDrawerProps {
   token: string;
@@ -60,7 +61,6 @@ export function CartGroupDrawer({
   const [title, setTitle] = useState('Team Lunch');
   const [hidePrices, setHidePrices] = useState(false);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
-  const [dishId, setDishId] = useState('D0001');
   const [groupError, setGroupError] = useState('');
   const [copiedKey, setCopiedKey] = useState<'code' | 'link' | null>(null);
 
@@ -336,9 +336,12 @@ export function CartGroupDrawer({
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-stone-500 mt-0.5">
-                      Code: <code className="text-emerald-700 font-bold">{group.invite_code}</code>
-                      {group.restaurant_name ? ` · ${group.restaurant_name}` : ''}
+                    <div className="text-xs text-stone-500 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span>Code:</span>
+                      <code className="text-[11px] text-emerald-700 font-bold break-all bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
+                        {group.invite_code}
+                      </code>
+                      {group.restaurant_name && <span className="font-semibold text-stone-700">· {group.restaurant_name}</span>}
                     </div>
                   </div>
                 </div>
@@ -401,28 +404,23 @@ export function CartGroupDrawer({
                 )}
               </div>
 
-              <div className="flex gap-2">
-                <input
-                  value={dishId}
-                  onChange={(e) => setDishId(e.target.value)}
-                  className="tw-input flex-1 px-3 py-2 text-xs uppercase font-semibold"
-                  placeholder="Dish ID (e.g. D0001)"
-                />
-                <button
-                  onClick={() =>
-                    runGroup(() =>
-                      apiFetch<GroupView>(
-                        `/api/groups/${group.invite_code}/items`,
-                        { method: 'POST', body: JSON.stringify({ dish_id: dishId.trim().toUpperCase(), quantity: 1 }) },
-                        token,
-                      ),
-                    )
-                  }
-                  className="tw-btn-primary rounded-xl px-4 py-2 text-xs font-extrabold cursor-pointer"
-                >
-                  Add
-                </button>
-              </div>
+              <GroupDishPicker
+                token={token}
+                user={user}
+                lockedRestaurantId={group.restaurant_id}
+                lockedRestaurantName={group.restaurant_name}
+                hidePrices={group.view_mode === 'participant_no_money' || (Boolean(group.hide_prices) && !isHost)}
+                disabled={group.status !== 'OPEN'}
+                onAddDish={async (selectedDishId) => {
+                  await runGroup(() =>
+                    apiFetch<GroupView>(
+                      `/api/groups/${group.invite_code}/items`,
+                      { method: 'POST', body: JSON.stringify({ dish_id: selectedDishId, quantity: 1 }) },
+                      token,
+                    ),
+                  );
+                }}
+              />
 
               {/* Items GROUPED BY PARTICIPANT */}
               {Object.keys(groupedItems).length === 0 ? (
@@ -465,7 +463,7 @@ export function CartGroupDrawer({
                                 <div className="min-w-0">
                                   <div className="text-xs font-semibold text-stone-900 truncate">{item.dish_name}</div>
                                   <div className="text-[10px] text-stone-500">
-                                    {item.dish_id}
+                                    Qty {item.quantity}
                                     {typeof item.line_total === 'number' ? ` · ₹${item.line_total}` : ''}
                                   </div>
                                 </div>
