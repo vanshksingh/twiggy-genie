@@ -128,6 +128,8 @@ def _seed_demo_orders(db: Session, only_email: str | None = None) -> int:
                         "veg_type": d.veg_type,
                         "jain_friendly": bool(d.jain_friendly),
                         "spice_level": d.spice_level,
+                        "allergens": list(d.allergens or []),
+                        "prep_minutes": int(d.prep_minutes or 15),
                         "quantity": 1,
                         "unit_price": d.price,
                         "line_total": d.price,

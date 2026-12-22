@@ -133,11 +133,11 @@ class CartItemOut(BaseModel):
     veg_type: str
     jain_friendly: bool
     spice_level: int
-    allergens: list[str]
+    allergens: list[str] = Field(default_factory=list)
     unit_price: int
     quantity: int
     line_total: int
-    prep_minutes: int
+    prep_minutes: int = 15
     notes: str | None = None
 
 
