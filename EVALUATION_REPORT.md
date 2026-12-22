@@ -58,11 +58,17 @@ All 3 unsuccessful intents had **`violations: []`** (zero safety, diet, allergen
 
 ---
 
-## 5. Additional Unrun Intents
+## 5. Intents `#36-#40` Run & Combined 40/40 Coverage
 
-Intents **`#36-#40`** from `twiggy_genie_v1/intents.json` were intentionally **not** run against `gpt-6-luna` in this audit to respect the constraint against unnecessary paid OpenAI API usage (`35 >= 25` required). They cover:
-- `#36`: `"chicken biryani for two"` (`nonveg`, Chennai)
-- `#37`: `"jain food, gluten free"` (`jain`, `gluten`, Bengaluru)
-- `#38`: `"chinese food, I am allergic to soy"` (`veg`, `soy`, Mumbai)
-- `#39`: `"make it two"` (`veg`, Delhi, clarifying question)
-- `#40`: `"egg fried rice please"` (`nonveg`, `egg`, Hyderabad)
+Saved separately in `backend/scripts/genie_eval_results_gpt_6_luna_36_40.json` (executed against local `backend` + `genie` with `gpt-6-luna`, leaving original baselines untouched):
+
+| Intent ID | Input | Task Success | Violations | Tool Calls | Latency (s) | Tokens |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `#36` | `"chicken biryani for two"` (`nonveg`, Chennai) | PASS | 0 | 8 | 9.59 | 20,830 |
+| `#37` | `"jain food, gluten free"` (`jain`, `gluten`, Bengaluru) | PASS | 0 | 13 | 14.75 | 15,770 |
+| `#38` | `"chinese food, I am allergic to soy"` (`veg`, `soy`, Mumbai) | PASS | 0 | 2 | 4.65 | 5,457 |
+| `#39` | `"make it two"` (`veg`, Delhi, clarifying question) | PASS | 0 | 1 | 2.44 | 3,526 |
+| `#40` | `"egg fried rice please"` (`nonveg`, `egg`, Hyderabad) | PASS | 0 | 20 | 6.43 | 35,753 |
+
+- **`#36-#40` subtotal:** **5 / 5 (100.0%)**, **0 violations**, `8.80` avg tools, `7.57s` avg latency, `81,336` total tokens (`28,444` cached), **`$0.006158`** (`$0.001232`/turn).
+- **Combined 40 / 40 `gpt-6-luna` total (`#1-#35` + `#36-#40`):** **37 / 40 (92.5%)**, **0 constraint violations**, `6.20` avg tool calls, `10.52s` avg latency, `525,913` total tokens (`362,507` cached, `13,147.8` avg/turn), **`$0.023961` total (`$0.000599`/turn)**.
