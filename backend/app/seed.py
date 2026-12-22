@@ -88,8 +88,7 @@ def _seed_demo_orders(db: Session, only_email: str | None = None) -> int:
             .where(Restaurant.city == user.city, Restaurant.is_open.is_(True))
             .order_by(Restaurant.rating.desc(), Restaurant.id.asc())
         ).all()
-        chosen_rest = None
-        chosen_dishes: list[Dish] = []
+        candidates: list[tuple[Restaurant, list[Dish]]] = []
         for r in rests:
             dishes = db.scalars(
                 select(Dish).where(Dish.restaurant_id == r.id).order_by(Dish.rating.desc(), Dish.price.asc())
@@ -98,21 +97,22 @@ def _seed_demo_orders(db: Session, only_email: str | None = None) -> int:
             if user.diet == "nonveg":
                 nv = [d for d in safe if d.veg_type == "nonveg"]
                 if len(nv) >= 1 and len(safe) >= 2:
-                    chosen_rest = r
-                    chosen_dishes = nv[:1] + [d for d in safe if d.id != nv[0].id][:2]
-                    break
-            elif len(safe) >= 3:
-                chosen_rest = r
-                chosen_dishes = safe[:3]
+                    candidates.append((r, nv[:1] + [d for d in safe if d.id != nv[0].id][:2]))
+            elif len(safe) >= 2:
+                candidates.append((r, safe[:3]))
+            if len(candidates) >= 3:
                 break
 
-        if not chosen_rest or not chosen_dishes:
+        if not candidates:
             continue
 
+        # 3 orders from favorite restaurant (keeps G2 "your usual" strong), plus 2 and 1 from other restaurants for variety.
+        slot_rest_idx = [0, 1, 0, 2, 0, 1]
         for idx, (days_ago, hour, minute) in enumerate(slots):
+            chosen_rest, chosen_dishes = candidates[slot_rest_idx[idx] % len(candidates)]
             placed_ist = (now_ist - timedelta(days=days_ago)).replace(hour=hour, minute=minute, second=0, microsecond=0)
             placed_utc = placed_ist.astimezone(timezone.utc)
-            # Repeat the primary favorite dish across several orders so "your usual" stays strong all day
+            # Repeat the primary favorite dish across favorite-restaurant orders so "your usual" stays strong all day
             primary = chosen_dishes[0]
             pair_dish = chosen_dishes[1] if idx % 2 == 0 and len(chosen_dishes) > 1 else chosen_dishes[-1]
             order_dishes = [primary] if idx % 3 == 2 else [primary, pair_dish]
