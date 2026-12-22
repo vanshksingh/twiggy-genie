@@ -36,17 +36,17 @@ The app runs as three separate services deployed together on **Vercel Services**
 | Home & Voice Composer | Sign In & Demo Accounts |
 | :---: | :---: |
 | <img src="docs/images/02-home.png" alt="Twiggy Genie Home Screen" width="100%" /> | <img src="docs/images/01-login.png" alt="Twiggy Genie Login Screen" width="100%" /> |
-| *Diet-aware greetings, weather suggestions, and a Send/Speak composer.* | *Three ready-to-use demo accounts across Bengaluru, Mumbai, and Hyderabad.* |
+| *Diet-aware greetings, seeded chats, dictation mic, and Speak button.* | *Three ready-to-use demo accounts across Bengaluru, Mumbai, and Hyderabad.* |
+
+| Live Voice Call (Full-Duplex) | Order History & Reorder |
+| :---: | :---: |
+| <img src="docs/images/06-voice-call.png" alt="Full-Duplex Live Voice Call with Floating Genie" width="100%" /> | <img src="docs/images/03-orders.png" alt="Order History Sidebar" width="100%" /> |
+| *Transparent floating Genie over live chat with waveform bars and direct MCP calls.* | *Past orders seeded across breakfast, lunch, and dinner for one-tap reorder.* |
 
 | Settings & Genie Voice | Group Orders (Host Mode) |
 | :---: | :---: |
 | <img src="docs/images/04-settings.png" alt="Settings and Genie Voice Selector" width="100%" /> | <img src="docs/images/05-group-order.png" alt="Group Order Drawer with Host Mode" width="100%" /> |
 | *Edit city, diet, allergies, budget, and pick Genie's voice (`Cedar` default).* | *Invite friends with a link. Host Mode hides prices from guests at the API level.* |
-
-| Order History & Reorder |
-| :---: |
-| <img src="docs/images/03-orders.png" alt="Order History Sidebar" width="60%" /> |
-| *Past orders seeded across breakfast, lunch, and dinner for one-tap reorder.* |
 
 ---
 
