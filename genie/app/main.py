@@ -56,6 +56,7 @@ def _extract_bearer(authorization: str | None) -> str:
 
 
 @app.get("/health")
+@app.get("/api/genie/health")
 def health():
     s = get_settings()
     return {
