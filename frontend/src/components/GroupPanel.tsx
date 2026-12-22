@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, EyeOff, Lock, Minus, Plus, Trash2, Unlock, UserMinus, Users, X } from 'lucide-react';
 import { apiFetch, subscribeSSE } from '../api';
 import { GroupView, UserProfile } from '../types';
+import { GroupDishPicker } from './GroupDishPicker';
 
 interface GroupPanelProps {
   token: string;
@@ -15,7 +16,6 @@ export function GroupPanel({ token, user, onClose, onOrderPlaced }: GroupPanelPr
   const [title, setTitle] = useState('Team Lunch');
   const [hidePrices, setHidePrices] = useState(true);
   const [joinCode, setJoinCode] = useState('');
-  const [dishId, setDishId] = useState('D0001');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -55,15 +55,16 @@ export function GroupPanel({ token, user, onClose, onOrderPlaced }: GroupPanelPr
   const joinGroup = () =>
     run(() => apiFetch<GroupView>(`/api/groups/${joinCode.trim().toUpperCase()}/join`, { method: 'POST' }, token));
 
-  const addDish = () =>
-    group &&
-    run(() =>
-      apiFetch<GroupView>(
-        `/api/groups/${group.invite_code}/items`,
-        { method: 'POST', body: JSON.stringify({ dish_id: dishId.trim().toUpperCase(), quantity: 1 }) },
-        token,
-      ),
-    );
+  const addDishById = (selectedDishId: string) =>
+    group
+      ? run(() =>
+          apiFetch<GroupView>(
+            `/api/groups/${group.invite_code}/items`,
+            { method: 'POST', body: JSON.stringify({ dish_id: selectedDishId, quantity: 1 }) },
+            token,
+          ),
+        )
+      : Promise.resolve();
 
   const updateQty = (itemId: number, quantity: number) =>
     group &&
@@ -176,20 +177,15 @@ export function GroupPanel({ token, user, onClose, onOrderPlaced }: GroupPanelPr
               </button>
             </div>
 
-            <div className="flex gap-2">
-              <input
-                value={dishId}
-                onChange={(e) => setDishId(e.target.value)}
-                className="flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 uppercase"
-                placeholder="Dish ID (e.g. D0001)"
-              />
-              <button
-                onClick={addDish}
-                className="rounded-lg bg-orange-500 hover:bg-orange-600 px-3.5 py-2 text-xs font-semibold text-white"
-              >
-                Add Dish
-              </button>
-            </div>
+            <GroupDishPicker
+              token={token}
+              user={user}
+              lockedRestaurantId={group.restaurant_id}
+              lockedRestaurantName={group.restaurant_name}
+              hidePrices={group.view_mode === 'participant_no_money' || (Boolean(group.hide_prices) && !isHost)}
+              disabled={group.status !== 'OPEN'}
+              onAddDish={addDishById}
+            />
 
             <div className="space-y-2">
               {group.items.length === 0 ? (
@@ -205,8 +201,8 @@ export function GroupPanel({ token, user, onClose, onOrderPlaced }: GroupPanelPr
                       <div>
                         <div className="text-xs font-semibold text-stone-900">{item.dish_name}</div>
                         <div className="text-[11px] text-stone-500">
-                          {item.user_name} · {item.dish_id}
-                          {typeof item.line_total === 'number' ? ` · Rs.${item.line_total}` : ''}
+                          {item.user_name} · Qty {item.quantity}
+                          {typeof item.line_total === 'number' ? ` · ₹${item.line_total}` : ''}
                         </div>
                       </div>
                       {canEdit && (
