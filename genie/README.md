@@ -1,6 +1,27 @@
 # Twiggy Genie Agent (`genie/`)
 
-Decoupled streaming AI chat and full-duplex voice service. Zero imports from `backend/`; it communicates **strictly** over HTTP (`POST /mcp`, `GET /api/auth/me`, `GET /api/preferences/summary`).
+This is the standalone AI chat and live voice service behind Twiggy Genie. It shares zero code with the backend and connects strictly over HTTP using the same MCP tools available to any external assistant.
+
+## What It Does
+
+- **Streaming chat (`POST /api/genie/chat`):** Streams replies live from the AI model while sending real-time progress events for tool calls, dish cards, basket updates, retries, and approval prompts.
+- **Full-duplex voice calls (`POST /api/genie/realtime/token`):** Starts a live WebRTC voice session using OpenAI Realtime (`gpt-realtime-mini`) wired to all 8 MCP tools (plus order-history and end-call helpers), Latin-script Hinglish transcription (`gpt-4o-transcribe`), and natural `1.0` speaking speed.
+- **Voice message helpers:** Provides server-side speech-to-text fallback (`POST /api/genie/transcribe`) and natural read-aloud audio (`POST /api/genie/speak`, `Cedar` voice by default).
+- **MCP tool proxy (`POST /api/genie/mcp-call`):** Allowlisted bridge used by live voice calls to invoke the 8 Twiggy MCP tools and return clean dish cards for the UI.
+- **Order help chat (`POST /api/genie/support`):** Lightweight support assistant for quick order questions without calling ordering tools.
+- **Health check (`GET /health`, `GET /api/genie/health`):** Reports the active AI provider, model, and target MCP server.
+
+## Supported AI Models
+
+- **OpenAI (production):** `gpt-6-luna` for chat, `gpt-realtime-mini` for live voice, `gpt-4o-transcribe` for speech-to-text, and `gpt-4o-mini-tts` for read-aloud audio.
+- **Ollama (local):** `gpt-oss:20b` for fully local testing and evaluation.
+
+## Safety & Reliability
+
+- **Auth before paid calls:** Verifies every user's bearer token against the backend before calling OpenAI, blocking forged or expired tokens with `401`.
+- **Rate limits & security headers:** Applies per-IP rate limits with `Retry-After` headers and sends standard security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` in production).
+- **Clean errors:** Logs raw upstream provider errors on the server and never exposes them to clients.
+- **Grounded responses:** Tracks valid restaurant and dish IDs across turns, blocks fake "order placed" claims if no order was placed, caps repeated menu lookups, handles parallel tool calls cleanly, and reports real token usage for cost tracking.
 
 ## Run Locally
 
@@ -10,25 +31,3 @@ cp .env.example .env
 uv venv && uv pip install -e .
 .venv/bin/uvicorn app.main:app --reload --port 8001
 ```
-
-## Supported Providers
-
-- **OpenAI (production):** `LLM_PROVIDER=openai`, `LLM_MODEL=gpt-6-luna`, `LLM_REASONING_EFFORT=none` (`_is_reasoning_model()` omits custom `temperature` and handles Chat Completions function tools cleanly).
-- **Ollama (local):** `LLM_PROVIDER=ollama`, `LLM_MODEL=gpt-oss:20b` (tested baseline: 25/25 pass, 0 violations).
-
-## Endpoints
-
-- `GET /health` and `GET /api/genie/health`: active LLM provider, model, and target MCP URL
-- `POST /api/genie/chat`: streams SSE events (`activity`, `tool_start`, `tool_call`, `cards`, `elicitation`, `cart_sync`, `order_update`, `token`, `done` with real token `usage`)
-- `POST /api/genie/realtime/token`: mints an ephemeral OpenAI Realtime (`gpt-realtime-mini`) WebRTC client secret wired to all 8 MCP tools plus `get_order_history` and `end_voice_call` helpers, using `gpt-4o-transcribe` (Latin-script Hinglish instruction prompt) and native `1.0` voice speed
-- `POST /api/genie/mcp-call`: strictly allowlisted 8-tool Bearer proxy to `/mcp` returning enriched dish cards and compact model output for Realtime tool calls
-- `POST /api/genie/transcribe`: server-side speech-to-text fallback via OpenAI `gpt-4o-transcribe` (`multipart/form-data`, max 15 MB)
-- `POST /api/genie/speak`: natural voice synthesis via OpenAI `gpt-4o-mini-tts` (defaults to `cedar`, 128 kbps MP3; also supports `gpt-audio-mini`)
-- `POST /api/genie/support`: lightweight order-help chat endpoint (no tools)
-
-## Security & Reliability Controls
-
-- **Bearer token verification:** `/api/genie/realtime/token`, `/transcribe`, `/speak`, and `/support` verify the caller's token against `/api/auth/me` before making any paid OpenAI request (forged/expired tokens return `401`).
-- **Per-IP rate limiting & security headers (`app/rate_limit.py`):** Bounded-memory sliding-window limits (`realtime/token` 8/min, `support` 15/min, `transcribe` 20/min, `chat` 25/min, `speak` 30/min, `mcp-call` 90/min) returning `429 RATE_LIMIT_EXCEEDED` with `Retry-After`, plus `nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` in production.
-- **Sanitized upstream errors:** Raw OpenAI error bodies and exceptions are logged server-side and never returned in client `502` responses.
-- **Grounded agent guards:** Tracks cross-turn restaurant/dish IDs, blocks hallucinated "order placed" claims when `place_order` was never called, defers auto-fallback `system` notes until after parallel `tool_call_id` responses, retries transient disconnects/timeouts up to 3 times, and reports real token usage for M6 cost tracking.

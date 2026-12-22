@@ -1,70 +1,51 @@
 # Twiggy Core API & MCP Server (`backend/`)
 
-Standalone service hosting the **Twiggy Commerce REST API**, **OAuth 2.1 + PKCE** authorization server, and **remote Streamable HTTP MCP server (`/mcp`)**. Zero dependencies on the Genie web frontend or any specific AI client.
+This is the main backend service for Twiggy Genie. It runs the food ordering API, user sign-in (including OAuth 2.1 with PKCE), human approval pages, and the remote MCP server at `/mcp`. It has no dependency on the React frontend or the Genie agent, so any MCP client can connect directly.
+
+## What Lives Here
+
+- **Accounts & sign-in:** Registration, login, logout, HttpOnly cookie sessions, isolated evaluation token creation (`POST /api/eval/token`), allergy confirmation, and automatic reset of the three demo accounts on normal login (with `preserve_session: true` for approval and onboarding links).
+- **OAuth 2.1 + PKCE:** Standard discovery documents, dynamic client registration, consent screen, and single-use `S256` code exchange so ChatGPT and other OAuth MCP clients can connect without copying bearer tokens.
+- **Commerce API:** Restaurant and dish search across 120 restaurants and 3,000 dishes, menu lookup, delivery time estimation (prep time plus distance-based travel), single-restaurant baskets with free delivery (`₹0`), order placement, cancellation, and automatic order stage progression.
+- **Remote MCP server (`/mcp`):** Stateless Streamable HTTP endpoint exposing the exact 8 required tools, plus two read-only MCP resources (`twiggy://preferences` and `twiggy://suggestions`) for bonus features.
+- **Safety rules in code:** Hard backend checks for diet, allergies, budget, closed restaurants, silent delivery-address overrides, and orders over ₹2,000 (which require explicit human approval through `/approve/{id}`, never a tool boolean).
+- **Prompt-injection sanitizer:** Cleans malicious restaurant and dish descriptions at load time, stores original and sanitized copies separately, and fails closed if anything looks unsafe.
+- **Rate limits & security headers:** Sliding-window per-IP rate limiting with `Retry-After` responses plus standard browser security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` in production).
+- **Database:** Neon Postgres in production (via `DATABASE_URL`) and SQLite for local development. Auto-seeds the dataset and 3 demo accounts (each with 6 delivered orders across 3 safe restaurants).
 
 ## Run Locally
 
 ```bash
 cd backend
-cp .env.example .env   # optional: SQLite defaults work out of the box
+cp .env.example .env   # optional: SQLite works out of the box
 uv venv && uv pip install -e ".[dev]"
 .venv/bin/uvicorn app.main:app --reload --port 8000
 ```
 
-## Key Endpoints
+## Main Endpoints
 
-### Health & Contract
-- `GET /health`: liveness check
-- `GET /api/meta`: contract version (`1.0.0`), MCP endpoint, supported diets, approval mode, `delivery_fee_rupees` (`0`), and exact 8-tool list
+| Area | Paths |
+| --- | --- |
+| Health & contract | `GET /health`, `GET /api/meta` |
+| Auth & profile | `POST /api/eval/token`, `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PUT /api/auth/profile` |
+| OAuth 2.1 | `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-authorization-server`, `POST /oauth/register`, `GET/POST /oauth/authorize`, `POST /oauth/token` |
+| MCP server | `POST /mcp` (Streamable HTTP, Bearer token, exact 8 tools) |
+| Approval & allergies | `GET /approve/{id}`, `GET /onboarding/allergens`, `GET/POST /api/approvals/{id}/*` |
+| Ordering | `GET /api/restaurants`, `GET /api/restaurants/{id}/menu`, `/api/cart/*`, `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/cancel` |
+| Bonus features | `GET /api/orders/{id}/events` (live tracking), `GET /api/preferences/summary` (usuals), `GET /api/suggestions` (time/weather), `/api/groups/*` (group orders) |
 
-### Auth, Sessions & OAuth 2.1
-- `POST /api/eval/token`: creates an isolated user profile and returns `{"token": "...", "user_id": "...", "profile": {...}}`
-- `POST /api/auth/signup`: creates user and sets HttpOnly `twiggy_session` cookie (`Secure` in production)
-- `POST /api/auth/login`: verifies credentials and sets HttpOnly `twiggy_session` cookie. Normal logins reset demo accounts via `reset_demo_user()`; passing `preserve_session: true` keeps pending approvals and carts intact
-- `POST /api/auth/logout`: clears `twiggy_session` cookie
-- `GET /api/auth/me` / `PUT /api/auth/profile`: profile management (accepts Bearer token or session cookie)
-- `GET /.well-known/oauth-protected-resource` (RFC 9728) and `GET /.well-known/oauth-authorization-server` (RFC 8414)
-- `POST /oauth/register` (RFC 7591), `GET/POST /oauth/authorize`, `POST /oauth/token` (single-use code + `S256` PKCE)
-
-### MCP & Human Approval Pages
-- `POST /mcp`: Streamable HTTP MCP endpoint (`Authorization: Bearer <token>`, `stateless_http=True`, `json_response=True`, typed `outputSchema` on all 8 tools, `401` with `WWW-Authenticate: Bearer resource_metadata=...`)
-- `GET /approve/{approval_id}`: authenticated human approval page with cookie auto sign-in, itemized dish summary (`dish_name`), clear status cards (`Order Approved!`, `Approval Expired`, `Order Rejected`, `Order Already Placed`), and explicit approve/reject controls (never auto-approves on `GET`)
-- `GET /onboarding/allergens`: authenticated allergy confirmation page with cookie auto sign-in and pre-checked saved allergens
-- `GET /api/approvals/{approval_id}`, `POST /api/approvals/{approval_id}/approve`, `POST /api/approvals/{approval_id}/reject`
-
-### Commerce & Extras
-- `GET /api/restaurants`, `GET /api/restaurants/{id}/menu` (strict validation for `limit`, spice range, and `veg_type`; exact trailing-number restaurant matching)
-- `GET/POST/PATCH/DELETE /api/cart/*`, `POST /api/orders/preview` (blocks silent address overrides with `400 ADDRESS_CHANGE_REQUIRED`), `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/cancel`, `POST /api/orders/{id}/advance`
-- `GET /api/orders/{order_id}/events`: bounded SSE live order tracking stream (**G3**)
-- `GET /api/preferences/summary`: exponential time-decay preference memory (**G2**)
-- `GET /api/suggestions?city=...`: time-of-day and weather suggestions (**B4**)
-- `/api/groups/*`: shared invite-code group orders with server-side No Money Mode (**B3**)
-
-## Security Controls
-
-- **High-value approval (`> ₹2,000`):** `place_order` strictly requires a verified `PendingApproval` row bound via `hmac.compare_digest` (SHA-256) to `approval_id`, `confirmation_id`, `user_id`, `total_paise`, `cart_hash`, and `delivery_address`, consumed atomically alongside `OrderConfirmation`. Caller-supplied `confirm_high_value=true` is ignored as proof of approval.
-- **Rate limiting & security headers (`app/rate_limit.py`):** Bounded-memory sliding-window per-IP limiter (`429 RATE_LIMIT_EXCEEDED` with `Retry-After`) plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` in production.
-
-## Database
-
-- **Local dev:** SQLite (`sqlite:///./twiggy.db`) auto-seeded from `twiggy_genie_v1/` (`R001`-`R120`, `D0001`-`D3000`) plus 3 demo accounts and 6 `DELIVERED` historical orders each.
-- **Production (Vercel):** Neon Postgres via `DATABASE_URL` (`postgresql+psycopg://` normalized automatically, `psycopg[binary]` in `requirements.txt`). Falls back to `/tmp/twiggy.db` if `DATABASE_URL` is unset.
-
-## Tests (47 / 47 across 10 suites)
+## Tests & Evaluations
 
 ```bash
+# Run all 47 tests across 10 suites
 cd backend
 for f in tests/test_*.py; do
   .venv/bin/pytest "$f" -q || exit 1
 done
-```
 
-## Evaluators
-
-```bash
-# Live decoupled Genie agent evaluator (35 intents)
+# Run the decoupled Genie evaluation
 .venv/bin/python scripts/run_genie_eval.py --backend http://127.0.0.1:8000 --genie http://127.0.0.1:8001 --limit 35
 
-# Inline MCP contract baseline evaluator (25 intents)
+# Run the inline MCP evaluation
 .venv/bin/python scripts/run_evals.py --limit 25 --model gpt-oss:20b
 ```
