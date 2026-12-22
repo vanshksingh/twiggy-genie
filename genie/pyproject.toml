@@ -10,4 +10,5 @@ dependencies = [
     "pydantic>=2.9.0",
     "pydantic-settings>=2.6.0",
     "python-dotenv>=1.0.1",
+    "python-multipart>=0.0.12",
 ]

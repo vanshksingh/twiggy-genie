@@ -1,7 +1,21 @@
 from functools import lru_cache
+import os
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_database_url() -> str:
+    if os.getenv("VERCEL"):
+        return "sqlite:////tmp/twiggy.db"
+    return "sqlite:///./twiggy.db"
+
+
+def _default_dataset_dir() -> str:
+    local_copy = Path(__file__).resolve().parents[1] / "twiggy_genie_v1"
+    if local_copy.exists():
+        return str(local_copy)
+    return str(Path(__file__).resolve().parents[2] / "twiggy_genie_v1")
 
 
 class Settings(BaseSettings):
@@ -11,7 +25,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "sqlite:///./twiggy.db"
+    database_url: str = _default_database_url()
     secret_key: str = "dev-only-change-me-in-production-twiggy-genie"
     auth_token_ttl_hours: int = 24 * 7
 
@@ -30,7 +44,7 @@ class Settings(BaseSettings):
     # Contract version exposed at /api/meta so frontends & external MCP clients detect breaking changes.
     contract_version: str = "1.0.0"
 
-    dataset_dir: str = str(Path(__file__).resolve().parents[2] / "twiggy_genie_v1")
+    dataset_dir: str = _default_dataset_dir()
     seed_on_startup: bool = True
 
 

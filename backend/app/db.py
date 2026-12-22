@@ -12,9 +12,11 @@ class Base(DeclarativeBase):
 
 def _build_engine():
     url = get_settings().database_url
-    # Normalize postgres:// URLs from older PaaS providers to SQLAlchemy format.
+    # Normalize postgres:// URLs from PaaS providers to SQLAlchemy + psycopg v3 format.
     if url.startswith("postgres://"):
-        url = url.replace("postgres://", "postgresql://", 1)
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
 
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
     eng = create_engine(url, connect_args=connect_args, pool_pre_ping=True, future=True)
