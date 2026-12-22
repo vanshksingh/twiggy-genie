@@ -35,7 +35,7 @@ mcp = MCPServer(
         "If get_menu with a narrow query returns 0 dishes, retry without query (safe_only=true) and explicitly disclose any substitution before adding an alternative. "
         "When previewing a standalone curry or gravy, you may briefly suggest 1 matching side from the same restaurant without adding it automatically. "
         "Always preview the order and obtain explicit user confirmation before calling place_order; "
-        "for totals above Rs.2,000, ask the user to explicitly re-confirm and pass confirm_high_value=true."
+        "for totals above Rs.2,000, verified human approval via the returned approval_url is required before calling place_order again (confirm_high_value alone is never accepted)."
     ),
 )
 
@@ -221,7 +221,9 @@ async def place_order(
     """Place an order using a valid, unexpired confirmation_id from preview_order.
 
     When human approval is required (orders above ₹2,000, or all orders under APPROVAL_MODE=always),
-    this tool attempts native MCP URL-mode elicitation (`elicitation/create`) and falls back to
+    a verified server-side approval record bound to this confirmation_id and immutable order snapshot
+    is required. Caller-supplied `confirm_high_value` cannot substitute for human approval.
+    This tool attempts native MCP URL-mode elicitation (`elicitation/create`) and falls back to
     returning structured `approval_required` metadata with `approval_url` if the client cannot
     handle URL elicitation.
     """

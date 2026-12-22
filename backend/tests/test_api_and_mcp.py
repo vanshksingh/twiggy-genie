@@ -201,14 +201,25 @@ def test_confirmation_flow_high_value_and_order_lifecycle(client: TestClient):
     preview = client.post("/api/orders/preview", json={}, headers=_headers(token))
     assert preview.status_code == 200
     conf_id = preview.json()["confirmation_id"]
+    approval_id = preview.json()["approval_id"]
     assert preview.json()["requires_high_value_confirm"] is True
+    assert approval_id and approval_id.startswith("APR-")
 
-    # Must block high-value order without confirm_high_value=true
+    # Must block high-value order without server-side approval record
     blocked = client.post("/api/orders", json={"confirmation_id": conf_id}, headers=_headers(token))
     assert blocked.status_code == 400
     assert blocked.json()["error"] == "HIGH_VALUE_RECONFIRM_REQUIRED"
 
-    # Cross-user confirmation hijack must fail
+    # Caller-supplied confirm_high_value=true MUST NOT bypass server-side approval
+    bypass_attempt = client.post(
+        "/api/orders",
+        json={"confirmation_id": conf_id, "confirm_high_value": True},
+        headers=_headers(token),
+    )
+    assert bypass_attempt.status_code == 400
+    assert bypass_attempt.json()["error"] == "HIGH_VALUE_RECONFIRM_REQUIRED"
+
+    # Cross-user confirmation hijack and approval hijack must fail
     other_token = _eval_token(client, diet="nonveg", city="Bengaluru")
     hijack = client.post(
         "/api/orders",
@@ -218,10 +229,18 @@ def test_confirmation_flow_high_value_and_order_lifecycle(client: TestClient):
     assert hijack.status_code == 400
     assert hijack.json()["error"] == "INVALID_CONFIRMATION_ID"
 
-    # Valid placement with confirm_high_value=true
+    cross_approve = client.post(f"/api/approvals/{approval_id}/approve", headers=_headers(other_token))
+    assert cross_approve.status_code == 404
+
+    # Authenticated owner approves the exact approval record bound to this confirmation_id
+    approved = client.post(f"/api/approvals/{approval_id}/approve", headers=_headers(token))
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "APPROVED"
+
+    # Valid placement succeeds after verified approval (without needing confirm_high_value)
     placed = client.post(
         "/api/orders",
-        json={"confirmation_id": conf_id, "confirm_high_value": True},
+        json={"confirmation_id": conf_id},
         headers=_headers(token),
     )
     assert placed.status_code == 201

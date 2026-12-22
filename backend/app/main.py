@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import commerce, extras
 from app.oauth import router as oauth_router
+from app.rate_limit import SecurityAndRateLimitMiddleware
 from app.config import get_settings
 from app.db import SessionLocal, get_db, init_db
 from app.guardrails import GuardrailError, normalize_allergens, normalize_city_profile
@@ -61,6 +62,7 @@ app = FastAPI(
 _settings = get_settings()
 _origins = [o.strip() for o in _settings.cors_origins.split(",") if o.strip()] or ["*"]
 
+app.add_middleware(SecurityAndRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,

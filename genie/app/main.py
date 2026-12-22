@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from app.agent import FRIENDLY_TOOL_LABELS, _chat_llm, _strip_fancy_dashes, run_genie_chat_stream
 from app.config import get_settings
 from app.mcp_client import call_mcp_tool, fetch_user_profile, list_mcp_tools
+from app.rate_limit import SecurityAndRateLimitMiddleware
 
 settings = get_settings()
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()] or ["*"]
@@ -23,6 +24,7 @@ app = FastAPI(
     description="Decoupled streaming AI agent communicating strictly with Twiggy Core over MCP (/mcp).",
 )
 
+app.add_middleware(SecurityAndRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -55,6 +57,14 @@ def _extract_bearer(authorization: str | None) -> str:
     if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1].strip():
         raise HTTPException(status_code=401, detail="Invalid Authorization header")
     return parts[1].strip()
+
+
+async def _require_authenticated_profile(token: str) -> dict[str, Any]:
+    """Verify bearer token against Twiggy backend before allowing paid OpenAI calls."""
+    profile = await fetch_user_profile(token)
+    if not profile:
+        raise HTTPException(status_code=401, detail="Invalid or expired authentication token.")
+    return profile
 
 
 @app.get("/health")
@@ -309,7 +319,7 @@ async def create_realtime_token(
     req_voice = (payload.voice or s.tts_voice or "cedar").strip().lower()
     voice = req_voice if req_voice in _REALTIME_ALLOWED_VOICES else "cedar"
 
-    profile = await fetch_user_profile(token) or {}
+    profile = await _require_authenticated_profile(token)
     mcp_tools = await list_mcp_tools(token)
     realtime_tools: list[dict[str, Any]] = []
     for t in mcp_tools:
@@ -435,9 +445,10 @@ async def create_realtime_token(
         async with httpx.AsyncClient(timeout=20.0) as client:
             r = await client.post(url, headers=headers, json=body)
             if r.status_code >= 400:
+                print(f"[realtime-token] upstream error {r.status_code}: {r.text[:250]}", flush=True)
                 raise HTTPException(
                     status_code=502,
-                    detail=f"Realtime token error ({r.status_code}): {r.text[:250]}",
+                    detail=f"Realtime provider error ({r.status_code}).",
                 )
             data = r.json()
             value = data.get("value")
@@ -453,7 +464,8 @@ async def create_realtime_token(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Realtime token request failed: {exc}") from exc
+        print(f"[realtime-token] request failed: {exc}", flush=True)
+        raise HTTPException(status_code=502, detail="Realtime token request failed.") from exc
 
 
 @app.post("/api/genie/transcribe")
@@ -462,7 +474,8 @@ async def transcribe_audio(
     authorization: str | None = Header(default=None),
 ):
     """Transcribe user voice audio via OpenAI STT (fallback/upgrade to browser Web Speech API)."""
-    _extract_bearer(authorization)
+    token = _extract_bearer(authorization)
+    await _require_authenticated_profile(token)
     s = get_settings()
     if s.llm_provider != "openai" or not s.llm_api_key:
         raise HTTPException(
@@ -488,14 +501,16 @@ async def transcribe_audio(
                 files={"file": (filename, audio_bytes, content_type)},
             )
             if r.status_code >= 400:
-                raise HTTPException(status_code=502, detail=f"STT provider error ({r.status_code}): {r.text[:250]}")
+                print(f"[transcribe] upstream error {r.status_code}: {r.text[:250]}", flush=True)
+                raise HTTPException(status_code=502, detail=f"STT provider error ({r.status_code}).")
             data = r.json()
             text = _strip_fancy_dashes(str(data.get("text") or "").strip())
             return {"text": text, "model": s.stt_model}
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"STT request failed: {exc}") from exc
+        print(f"[transcribe] request failed: {exc}", flush=True)
+        raise HTTPException(status_code=502, detail="STT request failed.") from exc
 
 
 @app.post("/api/genie/speak")
@@ -504,7 +519,8 @@ async def speak_text(
     authorization: str | None = Header(default=None),
 ):
     """Synthesize spoken Genie replies as MP3 audio (supports gpt-audio-mini and legacy /audio/speech models)."""
-    _extract_bearer(authorization)
+    token = _extract_bearer(authorization)
+    await _require_authenticated_profile(token)
     s = get_settings()
     if s.llm_provider != "openai" or not s.llm_api_key:
         raise HTTPException(
@@ -542,7 +558,8 @@ async def speak_text(
                 }
                 r = await client.post(f"{base}/chat/completions", headers=headers, json=body)
                 if r.status_code >= 400:
-                    raise HTTPException(status_code=502, detail=f"TTS provider error ({r.status_code}): {r.text[:250]}")
+                    print(f"[speak] upstream error {r.status_code}: {r.text[:250]}", flush=True)
+                    raise HTTPException(status_code=502, detail=f"TTS provider error ({r.status_code}).")
                 data = r.json()
                 b64 = ((data.get("choices") or [{}])[0].get("message") or {}).get("audio", {}).get("data", "")
                 if not b64:
@@ -559,18 +576,21 @@ async def speak_text(
                 legacy_body["instructions"] = style
             r = await client.post(f"{base}/audio/speech", headers=headers, json=legacy_body)
             if r.status_code >= 400:
-                raise HTTPException(status_code=502, detail=f"TTS provider error ({r.status_code}): {r.text[:250]}")
+                print(f"[speak] upstream error {r.status_code}: {r.text[:250]}", flush=True)
+                raise HTTPException(status_code=502, detail=f"TTS provider error ({r.status_code}).")
             return Response(content=r.content, media_type="audio/mpeg")
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"TTS request failed: {exc}") from exc
+        print(f"[speak] request failed: {exc}", flush=True)
+        raise HTTPException(status_code=502, detail="TTS request failed.") from exc
 
 
 @app.post("/api/genie/support")
 async def support_chat(payload: SupportRequest, authorization: str | None = Header(default=None)):
     """Basic chat-only placeholder support helper using the same configured Genie LLM (no tools)."""
-    _extract_bearer(authorization)
+    token = _extract_bearer(authorization)
+    await _require_authenticated_profile(token)
     order_ctx = (
         f"Order {payload.order_id} from {payload.restaurant_name or 'restaurant'} "
         f"(status: {payload.status or 'unknown'}"
