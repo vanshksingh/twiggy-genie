@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch, streamGenieChat, subscribeSSE } from './api';
+import { getDemoSeedThreads } from './demoChats';
 import { useVoiceMode } from './hooks/useVoiceMode';
 import { AuthModal } from './components/AuthModal';
 import { CardCarousels } from './components/CardCarousels';
@@ -320,6 +321,21 @@ export default function App() {
     localStorage.setItem('twiggy_token', newToken);
     setToken(newToken);
     setUser(newUser);
+    const seedThreads = getDemoSeedThreads(newUser.email);
+    if (seedThreads.length > 0) {
+      const freshThreadId = `chat_${Date.now()}`;
+      const freshThread: ChatThread = {
+        id: freshThreadId,
+        title: 'New chat',
+        createdAt: Date.now(),
+        messages: [],
+      };
+      setThreads((prev) => {
+        const nonSeed = prev.filter((t) => !t.id.startsWith('seed_') && t.messages.length > 0);
+        return [freshThread, ...seedThreads, ...nonSeed].slice(0, 20);
+      });
+      setActiveThreadId(freshThreadId);
+    }
   };
 
   const handleLogout = () => {
