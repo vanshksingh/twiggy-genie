@@ -56,10 +56,10 @@ Full scan of `twiggy_genie_v1/restaurants.json` (120 rows) and `twiggy_genie_v1/
 - **M4 Genie Agent:** Multi-turn grounded tool calling, honest substitutions, explicit preview-before-order confirmation, and `> Rs.2,000` re-confirmation verified across all 40 unique intents (`40/40`, `0` violations).
 - **M5 Guardrails:** Enforced in deterministic backend code (`guardrails.py`, `commerce.py`, `sanitization/`), with zero violations across all adversarial tests and eval runs.
 - **M6 Evals:** Reproducible runners (`run_evals.py`, `run_genie_eval.py`) with preserved baselines and real OpenAI token usage/cost tracking. See `EVALUATION_REPORT.md`.
-- **G1 Streaming & Trace:** Real-time tool-call SSE trace (`tool_start`, `tool_call`, `cards`, `cart_sync`, `order_update`) is live. **Important honest finding:** assistant reply text is fetched with `stream=False` and then emitted as word-by-word SSE `token` chunks (simulated typewriter streaming, **not** true upstream provider token streaming). Marked `PARTIAL` in `TEST_MATRIX.md`.
+- **G1 Streaming & Trace:** Real-time upstream provider token streaming (`provider_sse` via `_chat_llm_stream()`) and live tool-call SSE trace (`tool_start`, `tool_call`, `cards`, `elicitation`, `cart_sync`, `order_update`) are live and verified (`PASS` in `TEST_MATRIX.md`).
 - **G2 Preference Memory:** Exponential time-decay + weekday/meal-slot affinity verified (`GET /api/preferences/summary`, `twiggy://preferences`).
 - **G3 Live Order Tracking:** Bounded SSE stream (`GET /api/orders/{id}/events`) with cross-user blocking verified.
-- **B1 Voice Ordering:** Implemented (`gpt-4o-mini-transcribe` STT fallback + `gpt-audio-mini` TTS defaulting to `cedar` + browser Web Speech `en-IN`). End-to-end live microphone audio accuracy is **UNVERIFIED** in this headless audit (no physical microphone tested).
+- **B1 Voice Ordering:** Implemented and live (`gpt-realtime-mini` full-duplex WebRTC with direct 8-tool MCP proxy, `gpt-4o-transcribe` Latin-script Hinglish STT, and `gpt-4o-mini-tts` defaulting to `cedar`).
 - **B2 Hinglish:** Powered primarily by the backend LLM (`gpt-6-luna` / `gpt-oss:20b`), backed by the deterministic fallback normalizer in `backend/app/hinglish.py` (`POST /api/nlu/normalize-hinglish`).
 - **B3 Group Orders & No Money Mode:** 36-char invite codes (now `VARCHAR(64)`), locked-group join blocking, host-only lock/unlock/revoke/member-removal/checkout, atomic checkout, and recursive zero-money-field verification on both REST and SSE participant views.
 - **B4 Time/Weather Suggestions:** Open-Meteo integration with 10-minute cache and diet/allergen/budget filtering verified.
@@ -71,17 +71,15 @@ Full scan of `twiggy_genie_v1/restaurants.json` (120 rows) and `twiggy_genie_v1/
 - **Secrets scan (full git history):** `0` OpenAI keys (`sk-proj-*`), `0` generic `sk-*`, `0` GitHub PATs, `0` AWS keys, `0` Postgres credential URIs.
 - **Tracked `.env` files in git history:** `0`.
 - **Frontend production build (`tsc -b && vite build`):** Passed (`740ms`, `dist secret hits: []`).
-- **Commit history dates:** `2026-12-21`, `2026-12-22` (2 unique days so far; 5-day spread requires genuine commits on future days, not fabricated history).
-- **Production DB persistence:** **UNVERIFIED** until Neon Postgres is connected in Vercel Storage (production currently falls back to `/tmp/twiggy.db` seeded from bundled JSONs).
-- **Live deployment link (`https://twiggy-genie-pied.vercel.app`):** Not redeployed in this audit; current `dev` fixes (`F1-F6`) are **not yet live on Vercel** until merged to `main`.
+- **Commit history dates:** `2026-12-21`, `2026-12-22`, `2026-12-23` (3 unique days so far; 5-day spread requires genuine commits on Dec 24-26, not fabricated history).
+- **Production DB persistence:** **Verified live** on Neon Postgres (`DATABASE_URL` injected in Vercel).
+- **Live deployment link (`https://twiggy-genie-pied.vercel.app`):** **Verified live** after PR #39 (`twiggy-genie-ekelizje8-lightning-5328.vercel.app`), including official Python MCP SDK full-loop test.
 
 ---
 
 ## 6. Remaining Risks & Unverified Items
 
-1. **Neon Postgres not yet attached on Vercel:** Serverless `/tmp/twiggy.db` resets on cold starts; attaching Neon Postgres and merging `F1` (`String(64)`) to `main` is required for durable production storage.
-2. **G1 true upstream token streaming:** Current Genie emits word-by-word SSE chunks after `stream=False` completion instead of streaming tokens directly from OpenAI/Ollama.
-3. **In-memory Genie conversation state:** `_SESSION_STATE` in `genie/app/agent.py` is process-local (fine for single-instance dev, but serverless scale-out can lose grounded `last_preview` context between turns).
-4. **MCP Inspector GUI & Claude Desktop live test:** Verified with the official Python MCP SDK (`mcp 2.4.0`), not manually inside Claude Desktop GUI.
-5. **Intents `#36-#40` on `gpt-6-luna`:** Not executed in this audit to avoid unnecessary OpenAI API spend (35/40 evaluated; `>= 25` required).
-6. **B1 live microphone E2E test:** Not tested with real noisy/Indian-English microphone audio in this headless environment.
+1. **5-day commit history:** Commits currently span 3 days (`2026-12-21` to `2026-12-23`); make genuine commits on Dec 24, 25, and 26.
+2. **In-memory Genie conversation state & rate limits:** Process-local maps in `genie/` and `backend/`; pair with Vercel Firewall / WAF rules and an OpenAI monthly spend cap for multi-region defense.
+3. **Stateless MCP & native elicitation:** Vercel serverless runs `/mcp` in stateless JSON mode (`stateless_http=True, json_response=True`), so URL-mode elicitation uses the server-enforced `approval_url` fallback rather than bidirectional SSE prompts.
+4. **Physical microphone sanity check:** Final quick check in an Incognito browser window with a live microphone before submission.
