@@ -195,10 +195,12 @@ M6 metrics reported as requested: **task success, constraint violations, average
 ### 1. Live Decoupled Genie Agent (`backend/scripts/run_genie_eval.py`, 32 intents)
 | Model | Task Success | Constraint Violations | Avg Tool Calls | Avg Latency | Cost |
 | --- | --- | --- | --- | --- | --- |
-| **`gpt-6-luna` (OpenAI)** | **84.4% (27/32)** | **0** | 5.69 | 10.66s | Metered (OpenAI API) |
+| **`gpt-6-luna` (OpenAI)** | **84.4% (27/32)** | **0** | 5.69 | 10.66s | ~\$0.0190 (\$0.000594/turn)* |
 | **`gemma4:e4b` (Ollama)** | **87.5% (28/32)** | 1 (`CART_MAX_TOTAL_EXCEEDED`) | 2.41 | 29.92s | \$0.00000 |
 
-Outputs: [backend/scripts/genie_eval_results_gpt_6_luna.json](backend/scripts/genie_eval_results_gpt_6_luna.json) (`gpt-6-luna`), [backend/scripts/genie_eval_results.json](backend/scripts/genie_eval_results.json) (`gemma4:e4b`). All 5 `gpt-6-luna` misses were transient HTTP disconnects/timeouts (0 safety/logic violations). The single `gemma4:e4b` violation came from an extra `₹30` delivery fee we later removed (`DELIVERY_FEE_RUPEES=0`).
+Outputs: [backend/scripts/genie_eval_results_gpt_6_luna.json](backend/scripts/genie_eval_results_gpt_6_luna.json) (`gpt-6-luna`), [backend/scripts/genie_token_sample_gpt_6_luna.json](backend/scripts/genie_token_sample_gpt_6_luna.json) (10-intent OpenAI token sample: 10/10 pass, 0 violations, **15,541.8 avg tokens/turn**), [backend/scripts/genie_eval_results.json](backend/scripts/genie_eval_results.json) (`gemma4:e4b`). All 5 `gpt-6-luna` misses were transient HTTP disconnects/timeouts (0 safety/logic violations). The single `gemma4:e4b` violation came from an extra `₹30` delivery fee we later removed (`DELIVERY_FEE_RUPEES=0`).
+
+*\*Measured from real OpenAI usage (`gpt-6-luna` rates: \$0.10/1M uncached input, \$0.01/1M cached input, \$0.50/1M output): 10 turns used 153,054 prompt (117,223 cached) + 2,364 completion = 155,418 total tokens (`\$0.005937`, `\$0.000594`/turn, `\$0.019008` est. for 32 intents).*
 
 ### 2. Inline MCP Baseline (`backend/scripts/run_evals.py`, 25 intents)
 | Model | Task Success | Constraint Violations | Avg Tool Calls | Avg Latency | Cost |

@@ -53,6 +53,7 @@ def _stream_genie(
     tokens: list[str] = []
     cards: dict[str, Any] = {}
     errors: list[str] = []
+    usage: dict[str, int] = {}
 
     with client.stream(
         "POST",
@@ -83,6 +84,8 @@ def _stream_genie(
                         cards = payload
                     elif event == "error":
                         errors.append(str(payload.get("message") or "error"))
+                    elif event == "done" and isinstance(payload.get("usage"), dict):
+                        usage = payload["usage"]
                 event = "message"
                 data_lines = []
 
@@ -91,6 +94,7 @@ def _stream_genie(
         "tool_calls": tool_calls,
         "cards": cards,
         "errors": errors,
+        "usage": usage,
     }
 
 
@@ -177,6 +181,7 @@ def _eval_intent(
         "violations": violations,
         "tools_used": tools_used,
         "latency_s": latency_s,
+        "usage": out.get("usage") or {},
         "reply": out["reply"][:240],
         "errors": out["errors"],
     }
@@ -187,6 +192,9 @@ def main() -> None:
     parser.add_argument("--backend", default="http://127.0.0.1:8000")
     parser.add_argument("--genie", default="http://127.0.0.1:8001")
     parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument("--input-rate", type=float, default=0.10, help="USD per 1M uncached input tokens")
+    parser.add_argument("--cached-rate", type=float, default=0.01, help="USD per 1M cached input tokens")
+    parser.add_argument("--output-rate", type=float, default=0.50, help="USD per 1M output tokens")
     parser.add_argument("--out", default=str(BACKEND_DIR / "scripts" / "genie_eval_results.json"))
     args = parser.parse_args()
 
@@ -197,13 +205,24 @@ def main() -> None:
             res = _eval_intent(client, args.backend, args.genie, it)
             results.append(res)
             tag = "PASS" if res["success"] else "FAIL"
-            print(f"  [{tag}] #{res['id']:02d} tools={len(res['tools_used'])} viol={len(res['violations'])} {res['latency_s']}s | {res['text'][:50]}")
+            tot_tok = int((res.get("usage") or {}).get("total_tokens") or 0)
+            print(f"  [{tag}] #{res['id']:02d} tools={len(res['tools_used'])} viol={len(res['violations'])} tok={tot_tok} {res['latency_s']}s | {res['text'][:50]}")
 
     n = len(results)
     passed = sum(1 for r in results if r["success"])
     total_viol = sum(len(r["violations"]) for r in results)
     avg_lat = round(sum(r["latency_s"] for r in results) / max(1, n), 2)
     avg_tools = round(sum(len(r["tools_used"]) for r in results) / max(1, n), 2)
+    prompt_tok = sum(int((r.get("usage") or {}).get("prompt_tokens") or 0) for r in results)
+    cached_tok = sum(int((r.get("usage") or {}).get("cached_tokens") or 0) for r in results)
+    completion_tok = sum(int((r.get("usage") or {}).get("completion_tokens") or 0) for r in results)
+    total_tok = sum(int((r.get("usage") or {}).get("total_tokens") or 0) for r in results)
+    uncached_tok = max(0, prompt_tok - cached_tok)
+    total_cost_usd = (
+        (uncached_tok / 1_000_000.0) * args.input_rate
+        + (cached_tok / 1_000_000.0) * args.cached_rate
+        + (completion_tok / 1_000_000.0) * args.output_rate
+    )
     summary = {
         "backend": args.backend,
         "genie": args.genie,
@@ -213,9 +232,16 @@ def main() -> None:
         "constraint_violations": total_viol,
         "avg_tool_calls": avg_tools,
         "avg_latency_s": avg_lat,
+        "prompt_tokens": prompt_tok,
+        "cached_tokens": cached_tok,
+        "completion_tokens": completion_tok,
+        "total_tokens": total_tok,
+        "avg_tokens_per_turn": round(total_tok / max(1, n), 1),
+        "total_cost_usd": round(total_cost_usd, 6),
+        "avg_cost_per_turn_usd": round(total_cost_usd / max(1, n), 6),
     }
     Path(args.out).write_text(json.dumps({"summary": summary, "results": results}, indent=2), encoding="utf-8")
-    print(f"\nGENIE EVAL SUMMARY: {passed}/{n} ({summary['task_success_rate_pct']}%) | viol={total_viol} | avg_tools={avg_tools} | avg_lat={avg_lat}s")
+    print(f"\nGENIE EVAL SUMMARY: {passed}/{n} ({summary['task_success_rate_pct']}%) | viol={total_viol} | avg_tools={avg_tools} | avg_lat={avg_lat}s | avg_tok={summary['avg_tokens_per_turn']} | cost=${summary['total_cost_usd']:.6f} (${summary['avg_cost_per_turn_usd']:.6f}/turn)")
     print(f"Saved to {args.out}")
 
 

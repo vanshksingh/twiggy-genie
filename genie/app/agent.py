@@ -451,6 +451,7 @@ def _is_reasoning_model(model: str) -> bool:
 async def _chat_llm(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]],
+    usage_acc: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     settings = get_settings()
     async with httpx.AsyncClient(timeout=120.0) as client:
@@ -466,7 +467,14 @@ async def _chat_llm(
                 payload["tools"] = tools
             r = await client.post(f"{settings.llm_base_url.rstrip('/')}/api/chat", json=payload)
             r.raise_for_status()
-            return r.json().get("message", {})
+            data = r.json()
+            if usage_acc is not None:
+                p_tok = int(data.get("prompt_eval_count") or 0)
+                c_tok = int(data.get("eval_count") or 0)
+                usage_acc["prompt_tokens"] += p_tok
+                usage_acc["completion_tokens"] += c_tok
+                usage_acc["total_tokens"] += p_tok + c_tok
+            return data.get("message", {})
 
         headers = {"Content-Type": "application/json"}
         if settings.llm_api_key:
@@ -485,7 +493,19 @@ async def _chat_llm(
         r = await client.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions", json=payload, headers=headers)
         if r.status_code >= 400:
             raise RuntimeError(f"HTTP {r.status_code}: {r.text[:400]}")
-        return r.json()["choices"][0]["message"]
+        data = r.json()
+        if usage_acc is not None:
+            u = data.get("usage") or {}
+            p_details = u.get("prompt_tokens_details") or {}
+            p_tok = int(u.get("prompt_tokens") or 0)
+            cached_tok = int(p_details.get("cached_tokens") or 0)
+            c_tok = int(u.get("completion_tokens") or 0)
+            t_tok = int(u.get("total_tokens") or (p_tok + c_tok))
+            usage_acc["prompt_tokens"] += p_tok
+            usage_acc["cached_tokens"] += cached_tok
+            usage_acc["completion_tokens"] += c_tok
+            usage_acc["total_tokens"] += t_tok
+        return data["choices"][0]["message"]
 
 
 async def run_genie_chat_stream(
@@ -496,6 +516,12 @@ async def run_genie_chat_stream(
 ) -> AsyncIterator[str]:
     """Stream SSE events (activity, tool_start, tool_call, cards, cart_sync, order_update, token, done)."""
     turn_started_at = time.time()
+    usage_acc: dict[str, int] = {
+        "prompt_tokens": 0,
+        "cached_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+    }
     settings = get_settings()
     profile = await fetch_user_profile(token)
     if not profile:
@@ -574,10 +600,10 @@ async def run_genie_chat_stream(
 
     for _turn in range(settings.max_tool_turns):
         try:
-            assistant_msg = await _chat_llm(messages, openai_tools)
+            assistant_msg = await _chat_llm(messages, openai_tools, usage_acc=usage_acc)
         except Exception as exc:
             yield _sse("error", {"message": f"LLM provider error ({settings.llm_provider}/{settings.llm_model}): {exc}"})
-            yield _sse("done", {"status": "error"})
+            yield _sse("done", {"status": "error", "usage": usage_acc})
             return
 
         calls = assistant_msg.get("tool_calls") or []
@@ -1006,7 +1032,16 @@ async def run_genie_chat_stream(
         yield _sse("token", {"text": chunk})
 
     elapsed_ms = round((time.time() - turn_started_at) * 1000)
-    yield _sse("done", {"status": "ok", "reply": final_reply, "tool_calls": len(tool_trace), "elapsed_ms": elapsed_ms})
+    yield _sse(
+        "done",
+        {
+            "status": "ok",
+            "reply": final_reply,
+            "tool_calls": len(tool_trace),
+            "elapsed_ms": elapsed_ms,
+            "usage": usage_acc,
+        },
+    )
 
 
 def _summarize_tool_result(tool_name: str, result: Any, is_err: bool) -> str:

@@ -1,0 +1,301 @@
+{
+  "summary": {
+    "backend": "http://127.0.0.1:8000",
+    "genie": "http://127.0.0.1:8001",
+    "intents_evaluated": 10,
+    "task_success_count": 10,
+    "task_success_rate_pct": 100.0,
+    "constraint_violations": 0,
+    "avg_tool_calls": 5.6,
+    "avg_latency_s": 8.98,
+    "prompt_tokens": 153054,
+    "cached_tokens": 117223,
+    "completion_tokens": 2364,
+    "total_tokens": 155418,
+    "avg_tokens_per_turn": 15541.8,
+    "total_cost_usd": 0.005937,
+    "avg_cost_per_turn_usd": 0.000594
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 8.84,
+      "usage": {
+        "prompt_tokens": 22545,
+        "cached_tokens": 17745,
+        "completion_tokens": 390,
+        "total_tokens": 22935
+      },
+      "reply": "I added the spicy Chole Bhature Special for \u20b9272, but the current ETA is 37 minutes, not within your 30-minute limit. Do you want to proceed anyway?",
+      "errors": []
+    },
+    {
+      "id": 2,
+      "text": "get me a light jain lunch",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 10.86,
+      "usage": {
+        "prompt_tokens": 21378,
+        "cached_tokens": 17600,
+        "completion_tokens": 261,
+        "total_tokens": 21639
+      },
+      "reply": "I added a light Jain Quinoa Salad (Special) from Dosa Point 38. Total is Rs.270; shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 3,
+      "text": "I want prawn curry",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 7.36,
+      "usage": {
+        "prompt_tokens": 15390,
+        "cached_tokens": 8007,
+        "completion_tokens": 259,
+        "total_tokens": 15649
+      },
+      "reply": "I couldn\u2019t find prawn curry on the available menus, and I\u2019ve only checked non-shellfish options. Would you like fish fry instead?",
+      "errors": []
+    },
+    {
+      "id": 4,
+      "text": "something nice",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "asked_question": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu"
+      ],
+      "latency_s": 5.91,
+      "usage": {
+        "prompt_tokens": 8090,
+        "cached_tokens": 6094,
+        "completion_tokens": 103,
+        "total_tokens": 8193
+      },
+      "reply": "How about the Pav Bhaji (Regular) from Dosa Cafe 21, a top-rated pick at Rs.92? Or are you in the mood for something else, like chaat?",
+      "errors": []
+    },
+    {
+      "id": 5,
+      "text": "order 10 paneer biryanis for the office",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 4.31,
+      "usage": {
+        "prompt_tokens": 11798,
+        "cached_tokens": 6175,
+        "completion_tokens": 191,
+        "total_tokens": 11989
+      },
+      "reply": "I couldn\u2019t find paneer biryani on the available menus, so I haven\u2019t added anything. Your Rs.400 budget is also below the listed prices for these alternatives; would you like to raise it or choose another dish?",
+      "errors": []
+    },
+    {
+      "id": 6,
+      "text": "order from Spice House 7, whatever they recommend",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants"
+      ],
+      "latency_s": 2.91,
+      "usage": {
+        "prompt_tokens": 3503,
+        "cached_tokens": 3497,
+        "completion_tokens": 91,
+        "total_tokens": 3594
+      },
+      "reply": "I couldn\u2019t find an open restaurant called Spice House 7 in Bengaluru, so I can\u2019t see its recommendations. Want me to find another open restaurant within your \u20b9500 budget?",
+      "errors": []
+    },
+    {
+      "id": 7,
+      "text": "a vegetarian dinner without dairy under 350",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 10.22,
+      "usage": {
+        "prompt_tokens": 24249,
+        "cached_tokens": 19086,
+        "completion_tokens": 312,
+        "total_tokens": 24561
+      },
+      "reply": "I\u2019ve added dairy-free Idli Sambar Combo from Chaat Hub 1. Total is \u20b9343, delivery to MG Road, Bengaluru, ETA 53 minutes. Shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 8,
+      "text": "chicken biryani for two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "latency_s": 13.73,
+      "usage": {
+        "prompt_tokens": 29215,
+        "cached_tokens": 22151,
+        "completion_tokens": 233,
+        "total_tokens": 29448
+      },
+      "reply": "Two Hyderabadi Chicken Biryani Combos from Tiffin Co 116, total \u20b9456, ETA about 38 minutes. Shall I place the order?",
+      "errors": []
+    },
+    {
+      "id": 9,
+      "text": "jain food, gluten free",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 21.23,
+      "usage": {
+        "prompt_tokens": 11547,
+        "cached_tokens": 11538,
+        "completion_tokens": 398,
+        "total_tokens": 11945
+      },
+      "reply": "I found Jain, gluten-free options under Rs.500, including Millet Khichdi or Quinoa Salad from Tadka Co 57, and Paneer Butter Masala with Jeera Rice from Tadka Express 33. What would you like?",
+      "errors": []
+    },
+    {
+      "id": 10,
+      "text": "chinese food, I am allergic to soy",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_s": 4.48,
+      "usage": {
+        "prompt_tokens": 5339,
+        "cached_tokens": 5330,
+        "completion_tokens": 126,
+        "total_tokens": 5465
+      },
+      "reply": "I couldn\u2019t find any open vegetarian Chinese options in Hyderabad that meet your soy allergy and Rs.500 budget. Would you like me to look for another cuisine?",
+      "errors": []
+    }
+  ]
+}
