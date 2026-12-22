@@ -74,7 +74,7 @@ export function VoiceCallOverlay({
 
   return (
     <div
-      className="pointer-events-none flex flex-col items-center justify-center mb-3 tw-voice-pop select-none"
+      className="pointer-events-none flex flex-col items-center justify-center tw-voice-pop select-none"
       aria-live="polite"
     >
       {/* Floating transparent Genie over organic breathing glow (chat stays live & scrollable behind!) */}

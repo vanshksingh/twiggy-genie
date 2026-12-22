@@ -126,7 +126,7 @@ Extra bonus data is exposed as read-only MCP resources (`twiggy://preferences` a
 - [x] **G3 · Live order tracking:** Real-time SSE updates pushed to the UI (`GET /api/orders/{id}/events`).
 
 ### Bonus
-- [x] **B1 · Voice ordering:** ChatGPT-style Send/Speak button, browser speech recognition (`en-IN`) with `gpt-4o-mini-transcribe` fallback, and `gpt-audio-mini` speech output (`Cedar` default, selectable in Settings).
+- [x] **B1 · Voice ordering:** Full-duplex OpenAI Realtime (`gpt-realtime-mini`, WebRTC) voice mode with a floating transparent Genie, animated composer waveform, **Voice mode started / stopped** chat dividers, direct calls to all 8 MCP tools (plus `get_order_history` and `end_voice_call` helpers, keeping `/mcp` strictly at 8 tools), Hindi/Hinglish Latin-script STT prompting, auto-hangup on goodbye, separate dictation mic button, and `gpt-4o-mini-tts` (`Cedar` default, 128 kbps MP3) for message read-aloud.
 - [x] **B2 · Hinglish:** Understood primarily by the backend LLM (`gpt-6-luna` / `gpt-oss:20b`), with `backend/app/hinglish.py` acting as a deterministic safety-net fallback (`POST /api/nlu/normalize-hinglish`) for negations, allergens, budgets, and quantities.
 - [x] **B3 · Group orders:** Shared invite links (`?group=CODE`), per-friend safety checks, live SSE updates, and Host Mode to hide prices from guests.
 - [x] **B4 · Contextual suggestions:** Time-of-day and weather-aware picks using Open-Meteo (`GET /api/suggestions`).
@@ -153,7 +153,7 @@ Metrics reported as asked in M6: **task success, constraint violations, average 
 | --- | --- |
 | Backend & MCP | Python 3.12 · FastAPI · Official MCP SDK (`mcp 2.4.0`, Streamable HTTP) |
 | Genie Agent | Python 3.12 · FastAPI SSE · OpenAI `gpt-6-luna` (live) / Ollama `gpt-oss:20b` (local) |
-| Voice (B1) | Web Speech API (`en-IN`) + `gpt-4o-mini-transcribe` · `gpt-audio-mini` (`Cedar` default) |
+| Voice (B1) | OpenAI Realtime (`gpt-realtime-mini`, WebRTC) + `gpt-4o-mini-transcribe` (Latin Hinglish prompt) · `gpt-4o-mini-tts` (`Cedar` default) |
 | Search & NLU | RapidFuzz · deterministic Hinglish normalizer |
 | Database | SQLite (local + serverless `/tmp` fallback) · Postgres / `psycopg` v3 ready via `DATABASE_URL` |
 | Frontend | React · Vite · TypeScript · Tailwind CSS v4 · Lucide Icons |
@@ -206,8 +206,8 @@ done
 
 | Date | Tool / Model | What it was used for |
 | --- | --- | --- |
-| 2026-12-22 | Antigravity | `gpt-6-luna` support, voice mode (B1), demo reset, Vercel Services deploy, parallel `tool_call_id` fix, real token cost tracking, hero banner, UI screenshots, and docs |
-| 2026-12-22 | OpenAI (`gpt-6-luna`, `gpt-4o-mini-transcribe`, `gpt-audio-mini`) | Production Genie chat, STT fallback, voice output, and 35-intent M6 eval run |
+| 2026-12-22 | Antigravity | `gpt-6-luna` support, full-duplex Realtime voice mode (B1) with transparent floating Genie, `gpt-4o-mini-tts`, demo reset, Vercel Services deploy, parallel `tool_call_id` fix, real token cost tracking, hero banner, UI screenshots, and docs |
+| 2026-12-22 | OpenAI (`gpt-6-luna`, `gpt-realtime-mini`, `gpt-4o-mini-transcribe`, `gpt-4o-mini-tts`) | Production Genie chat, full-duplex voice ordering, STT fallback, TTS read-aloud, and 35-intent M6 eval run |
 | 2026-12-21 | Antigravity | Architecture, commerce API, MCP server, guardrails, sanitization pipeline, tests, eval scripts, G2/G3/B2/B3/B4, decoupled `genie/` agent, and React UI |
 | 2026-12-21 | Ollama (`gpt-oss:20b`) | Local MCP testing, persona checks, sanitizer tests, and 25-intent M6 baseline eval |
 

@@ -851,22 +851,24 @@ export default function App() {
   const isVoiceCallOpen = voiceCall.isOpen;
 
   const composerForm = (
-    <div className="w-full max-w-3xl mx-auto space-y-2">
-      {/* ChatGPT-style floating circular Genie blob above the composer */}
-      <VoiceCallOverlay
-        isOpen={isVoiceCallOpen}
-        phase={voiceCall.phase}
-        muted={voiceCall.muted}
-        durationSec={voiceCall.durationSec}
-        inputLevel={voiceCall.inputLevel}
-        liveUserText={voiceCall.liveUserText}
-        genieCaption={voiceCall.genieCaption}
-        fillerCaption={voiceCall.fillerCaption}
-        activeToolLabel={voiceCall.activeToolLabel}
-        onToggleMute={voiceCall.toggleMute}
-        onInterrupt={voiceCall.interrupt}
-        onEndCall={handleEndVoiceCall}
-      />
+    <div className="relative w-full max-w-3xl mx-auto space-y-2">
+      {/* ChatGPT-style floating transparent Genie hovering ABOVE the composer directly over chat */}
+      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-30">
+        <VoiceCallOverlay
+          isOpen={isVoiceCallOpen}
+          phase={voiceCall.phase}
+          muted={voiceCall.muted}
+          durationSec={voiceCall.durationSec}
+          inputLevel={voiceCall.inputLevel}
+          liveUserText={voiceCall.liveUserText}
+          genieCaption={voiceCall.genieCaption}
+          fillerCaption={voiceCall.fillerCaption}
+          activeToolLabel={voiceCall.activeToolLabel}
+          onToggleMute={voiceCall.toggleMute}
+          onInterrupt={voiceCall.interrupt}
+          onEndCall={handleEndVoiceCall}
+        />
+      </div>
 
       {(isSpeaking || voice.voiceError || voiceCall.error) && (
         <div className="flex items-center justify-center">

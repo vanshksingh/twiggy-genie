@@ -21,7 +21,7 @@ flowchart LR
     end
 
     subgraph External["External Services"]
-        OAI["OpenAI API\ngpt-6-luna · gpt-4o-mini-transcribe · gpt-audio-mini"]
+        OAI["OpenAI API\ngpt-6-luna · gpt-realtime-mini · gpt-4o-mini-transcribe · gpt-4o-mini-tts"]
         METEO["Open-Meteo Weather API"]
     end
 
@@ -80,7 +80,7 @@ All three services ship together from `main` in one Vercel project (`vercel.json
    - `reset_demo_user()` in `backend/app/seed.py` resets the 3 demo accounts (`demo.veg`, `demo.jain`, `demo.nonveg`) back to their default profile, empty cart, and 6 seeded `DELIVERED` historical orders on every login.
 7. **Decoupled Genie Agent (`genie/`) & Voice Mode (B1):**
    - `genie/` has zero imports from `backend/`, tracks cross-turn grounded restaurant/dish IDs, blocks ungrounded dish IDs and fake order-placed claims, accumulates real OpenAI token usage (`prompt_tokens`, `cached_tokens`, `completion_tokens`, `total_tokens`) in the SSE `done` event, and defers auto-fallback `system` notes until after all parallel `tool_call_id` responses to stay strictly compatible with OpenAI tool-calling contracts.
-   - Supports OpenAI reasoning-series compatibility (`_is_reasoning_model()` omits custom `temperature` and sets `reasoning_effort="none"` with Chat Completions tools), transient HTTP retries, **`gpt-4o-mini-transcribe`** STT fallback (`/api/genie/transcribe`), and **`gpt-audio-mini`** TTS (`/api/genie/speak`, defaulting to `cedar`).
+   - Supports OpenAI reasoning-series compatibility (`_is_reasoning_model()` omits custom `temperature` and sets `reasoning_effort="none"` with Chat Completions tools), transient HTTP retries, **`gpt-4o-mini-transcribe`** STT fallback (`/api/genie/transcribe`), **`gpt-4o-mini-tts`** TTS (`/api/genie/speak`, defaulting to `cedar`, 128 kbps MP3), and full-duplex **`gpt-realtime-mini`** WebRTC voice mode (`/api/genie/realtime/token` + `/api/genie/mcp-call` direct 8-tool MCP proxy with `get_order_history` and `end_voice_call` client helpers).
 8. **Group Orders & Server-Side No Money Mode:**
    - `group_orders` and `group_members` enforce authenticated reads, host-only lock/unlock/revoke/member-removal/checkout, live `PATCH /api/groups/{code}` toggling of `hide_prices`, and separate response schemas (`GroupOrderParticipantView` strips all financial keys server-side when `hide_prices=True`).
 
