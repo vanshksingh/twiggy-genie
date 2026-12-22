@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  Loader2,
+  RotateCcw,
+  ShieldAlert,
+} from 'lucide-react';
 import { ActivityUpdate, ToolTraceItem } from '../types';
 import { ThinkingStatus } from './ThinkingStatus';
 
@@ -14,17 +23,113 @@ const LABEL_FALLBACK: Record<string, string> = {
   cancel_order: 'Cancelling your order',
 };
 
+function detectStepKind(item: ToolTraceItem): 'elicitation' | 'confirming' | 'retrying' | 'tool' {
+  if (item.phase && item.phase !== 'tool') return item.phase;
+  const errCode = (item.error_code || '').toUpperCase();
+  const label = (item.label || '').toLowerCase();
+  const res = item.result && typeof item.result === 'object' ? (item.result as Record<string, unknown>) : null;
+  const resErr = typeof res?.error === 'string' ? res.error.toUpperCase() : '';
+  const combinedErr = `${errCode} ${resErr}`;
+
+  if (
+    combinedErr.includes('ONBOARDING') ||
+    combinedErr.includes('ELICITATION') ||
+    Boolean(res?.onboarding_url) ||
+    Boolean(res?.approval_url) ||
+    label.includes('elicit') ||
+    label.includes('onboarding')
+  ) {
+    return 'elicitation';
+  }
+  if (
+    combinedErr.includes('HIGH_VALUE_RECONFIRM') ||
+    combinedErr.includes('CONFIRMATION_REQUIRED') ||
+    Boolean(res?.approval_required) ||
+    label.includes('confirming') ||
+    label.includes('awaiting confirmation')
+  ) {
+    return 'confirming';
+  }
+  if (label.includes('retry') || (item.attempt && item.attempt > 1)) {
+    return 'retrying';
+  }
+  return 'tool';
+}
+
 function TraceStep({ item, index, isLast }: { item: ToolTraceItem; index: number; isLast: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const status = item.status || (item.is_error ? 'failed' : 'completed');
   const displayLabel = item.label || LABEL_FALLBACK[item.tool] || item.tool;
+  const kind = detectStepKind(item);
+  const isElicitation = kind === 'elicitation';
+  const isConfirming = kind === 'confirming';
+  const isRetrying = kind === 'retrying';
+
+  const resObj = item.result && typeof item.result === 'object' ? (item.result as Record<string, unknown>) : null;
+  const modeTag =
+    item.elicitation_mode ||
+    (resObj?.onboarding_url ? 'form' : resObj?.approval_url ? 'url' : undefined);
+
+  const badgeText = isElicitation
+    ? modeTag === 'form'
+      ? 'Form elicitation'
+      : modeTag === 'url'
+        ? 'URL elicitation'
+        : 'Elicitation'
+    : isConfirming
+      ? 'Confirming'
+      : isRetrying
+        ? item.attempt && item.attempt > 1
+          ? `Retry #${item.attempt}`
+          : 'Retrying'
+        : status === 'running'
+          ? 'Running'
+          : status === 'failed'
+            ? item.error_code || 'Failed'
+            : 'Done';
+
+  const badgeClass = isElicitation
+    ? 'bg-amber-100 text-amber-800 border border-amber-200/80'
+    : isConfirming
+      ? 'bg-indigo-100 text-indigo-700 border border-indigo-200/80'
+      : isRetrying
+        ? 'bg-sky-100 text-sky-700 border border-sky-200/80'
+        : status === 'running'
+          ? 'bg-orange-200/70 text-orange-800'
+          : status === 'failed'
+            ? 'bg-red-100 text-red-700'
+            : 'bg-emerald-100 text-emerald-700';
+
+  const cardClass = isElicitation
+    ? 'border-amber-200 bg-amber-50/70'
+    : isConfirming
+      ? 'border-indigo-200 bg-indigo-50/60'
+      : isRetrying
+        ? 'border-sky-200 bg-sky-50/60'
+        : status === 'running'
+          ? 'border-orange-300 bg-orange-50/70'
+          : status === 'failed'
+            ? 'border-red-200 bg-red-50/70'
+            : 'border-stone-200 bg-white';
 
   return (
     <div className="relative flex gap-2.5 animate-step-in">
       {!isLast && <span className="absolute left-[11px] top-6 bottom-0 w-px bg-stone-200" aria-hidden="true" />}
 
       <div className="relative z-10 mt-0.5 shrink-0">
-        {status === 'running' ? (
+        {isElicitation ? (
+          <div className="h-6 w-6 rounded-full bg-amber-100 border border-amber-300 flex items-center justify-center">
+            <ShieldAlert className="h-3.5 w-3.5 text-amber-700" />
+          </div>
+        ) : isConfirming ? (
+          <div className="h-6 w-6 rounded-full bg-indigo-100 border border-indigo-300 flex items-center justify-center">
+            <ClipboardCheck className="h-3.5 w-3.5 text-indigo-700" />
+          </div>
+        ) : isRetrying ? (
+          <div className="h-6 w-6 rounded-full bg-sky-100 border border-sky-300 flex items-center justify-center">
+            <RotateCcw className={`h-3.5 w-3.5 text-sky-700 ${status === 'running' ? 'animate-spin' : ''}`} />
+          </div>
+        ) : status === 'running' ? (
           <div className="h-6 w-6 rounded-full bg-orange-100 border border-orange-300 flex items-center justify-center">
             <Loader2 className="h-3.5 w-3.5 text-orange-600 animate-spin" />
           </div>
@@ -39,15 +144,7 @@ function TraceStep({ item, index, isLast }: { item: ToolTraceItem; index: number
         )}
       </div>
 
-      <div
-        className={`flex-1 min-w-0 mb-2 rounded-xl border transition-colors ${
-          status === 'running'
-            ? 'border-orange-300 bg-orange-50/70'
-            : status === 'failed'
-              ? 'border-red-200 bg-red-50/70'
-              : 'border-stone-200 bg-white'
-        }`}
-      >
+      <div className={`flex-1 min-w-0 mb-2 rounded-xl border transition-colors ${cardClass}`}>
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
@@ -59,16 +156,8 @@ function TraceStep({ item, index, isLast }: { item: ToolTraceItem; index: number
               <code className="px-1.5 py-0.5 rounded bg-stone-100 border border-stone-200 text-[10px] font-mono text-stone-600">
                 {item.step || index + 1}. {item.tool}
               </code>
-              <span
-                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-                  status === 'running'
-                    ? 'bg-orange-200/70 text-orange-800'
-                    : status === 'failed'
-                      ? 'bg-red-100 text-red-700'
-                      : 'bg-emerald-100 text-emerald-700'
-                }`}
-              >
-                {status === 'running' ? 'Running' : status === 'failed' ? item.error_code || 'Failed' : 'Done'}
+              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${badgeClass}`}>
+                {badgeText}
               </span>
             </div>
             <p className="text-[11px] text-stone-600 mt-0.5 truncate">
@@ -134,7 +223,7 @@ export function ExecutionTimeline({ activity, toolCalls, elapsedMs, streaming }:
 
   return (
     <div className="w-full mb-1">
-      {/* Compact ChatGPT-style clickable status line, centered with the 40px lamp avatar */}
+      {/* Compact ChatGPT-style clickable status line, centered with the 40px genie avatar */}
       <div className="min-h-10 flex items-center">
         <button
           type="button"

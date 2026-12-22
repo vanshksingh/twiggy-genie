@@ -186,7 +186,6 @@ export function useVoiceMode(
           const text = await transcribeAudio(token, blob, mimeType.includes('mp4') ? 'speech.mp4' : 'speech.webm');
           if (text) {
             setLiveTranscript('');
-            setAutoSpeakReplies(true);
             setVoiceState('idle');
             onFinalRef.current(text);
           } else {
@@ -271,7 +270,6 @@ export function useVoiceMode(
         if (text) {
           setLiveTranscript('');
           finalTextRef.current = '';
-          setAutoSpeakReplies(true);
           setVoiceState('idle');
           onFinalRef.current(text);
         } else {

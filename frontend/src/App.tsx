@@ -8,8 +8,12 @@ import {
   Loader2,
   Menu,
   MessageSquare,
+  Mic,
+  MicOff,
   PanelLeftClose,
   PanelLeftOpen,
+  Phone,
+  PhoneOff,
   Plug,
   PlusCircle,
   Send,
@@ -24,6 +28,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, streamGenieChat, subscribeSSE } from './api';
 import { getDemoSeedThreads } from './demoChats';
+import { useRealtimeVoiceCall } from './hooks/useRealtimeVoiceCall';
 import { useVoiceMode } from './hooks/useVoiceMode';
 import { AuthModal } from './components/AuthModal';
 import { CardCarousels } from './components/CardCarousels';
@@ -37,6 +42,7 @@ import { OrderDetailModal } from './components/OrderDetailModal';
 import { TypewriterRichText } from './components/RichText';
 import { SettingsModal } from './components/SettingsModal';
 import { SupportChatModal } from './components/SupportChatModal';
+import { VoiceCallOverlay } from './components/VoiceCallOverlay';
 import {
   ActivityUpdate,
   CardBundle,
@@ -180,12 +186,171 @@ export default function App() {
   const [typedDoneIds, setTypedDoneIds] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement>(null);
   const activeOrderRef = useRef<string | null>(null);
-  const sendMessageRef = useRef<(text?: string) => void>(() => undefined);
-  const autoSpeakNextRef = useRef(false);
+  const voiceBotIdRef = useRef<string | null>(null);
+  const voiceThreadIdRef = useRef<string | null>(null);
 
+  const finalizeCurrentVoiceBot = (finalText?: string) => {
+    const botId = voiceBotIdRef.current;
+    const tid = voiceThreadIdRef.current;
+    if (botId && tid) {
+      mutateThreadMessages(tid, (prev) =>
+        prev.map((m) => {
+          if (m.id !== botId) return m;
+          const settledTools = (m.toolCalls || []).map((t) =>
+            t.status === 'running' ? { ...t, status: 'completed' as const } : t,
+          );
+          return {
+            ...m,
+            streaming: false,
+            toolCalls: settledTools,
+            ...(finalText ? { content: finalText } : {}),
+          };
+        }),
+      );
+    }
+    voiceBotIdRef.current = null;
+  };
+
+  const ensureVoiceBotMsg = (threadId: string) => {
+    if (voiceBotIdRef.current && voiceThreadIdRef.current === threadId) {
+      return voiceBotIdRef.current;
+    }
+    const botId = `va_${Date.now()}`;
+    voiceBotIdRef.current = botId;
+    voiceThreadIdRef.current = threadId;
+    const botMsg: ChatMessage = {
+      id: botId,
+      role: 'assistant',
+      content: '',
+      toolCalls: [],
+      streaming: true,
+    };
+    setLiveMsgIds((prev) => ({ ...prev, [botId]: true }));
+    mutateThreadMessages(threadId, (prev) => [...prev, botMsg]);
+    return botId;
+  };
+
+  // Dictation mic: transcribes straight into the composer text input field only.
   const voice = useVoiceMode(token, (spokenText) => {
-    autoSpeakNextRef.current = true;
-    sendMessageRef.current(spokenText);
+    setInput((prev) => (prev.trim() ? `${prev.trim()} ${spokenText}` : spokenText));
+  });
+
+  const appendVoiceMarker = (kind: 'voice_started' | 'voice_stopped', threadIdOverride?: string) => {
+    const tid = threadIdOverride || activeThreadId;
+    const marker: ChatMessage = {
+      id: `${kind}_${Date.now()}`,
+      role: 'assistant',
+      kind,
+      content: kind === 'voice_started' ? 'Voice mode started' : 'Voice mode stopped',
+      timestamp: Date.now(),
+    };
+    mutateThreadMessages(tid, (prev) => [...prev, marker]);
+  };
+
+  // Full-duplex OpenAI Realtime (WebRTC) calling all 8 Twiggy MCP tools directly (no Luna hop).
+  const voiceCall = useRealtimeVoiceCall({
+    token,
+    onUserTranscript: (text) => {
+      const tid = voiceThreadIdRef.current || activeThreadId;
+      voiceThreadIdRef.current = tid;
+      const userMsg: ChatMessage = { id: `vu_${Date.now()}`, role: 'user', content: text };
+      const pendingBotId = voiceBotIdRef.current;
+      if (pendingBotId) {
+        // OpenAI sometimes sends assistant transcript delta slightly before user STT completes.
+        // Insert the user bubble right BEFORE the active assistant bubble so order stays natural.
+        mutateThreadMessages(
+          tid,
+          (prev) => {
+            const idx = prev.findIndex((m) => m.id === pendingBotId);
+            if (idx >= 0) {
+              const next = [...prev];
+              next.splice(idx, 0, userMsg);
+              return next;
+            }
+            return [...prev, userMsg];
+          },
+          text,
+        );
+      } else {
+        mutateThreadMessages(tid, (prev) => [...prev, userMsg], text);
+      }
+    },
+    onToolStart: (toolName, callId, args) => {
+      const tid = voiceThreadIdRef.current || activeThreadId;
+      const botId = ensureVoiceBotMsg(tid);
+      const started: ToolTraceItem = {
+        call_id: callId,
+        tool: toolName,
+        args,
+        status: 'running',
+        is_error: false,
+        duration_ms: 0,
+        summary: '',
+        result: null,
+      };
+      mutateThreadMessages(tid, (prev) =>
+        prev.map((m) => (m.id === botId ? { ...m, toolCalls: [...(m.toolCalls || []), started] } : m)),
+      );
+    },
+    onToolResult: (callId, res) => {
+      const tid = voiceThreadIdRef.current || activeThreadId;
+      const botId = ensureVoiceBotMsg(tid);
+      const finished: ToolTraceItem = {
+        call_id: callId,
+        tool: res.tool,
+        label: res.label,
+        args: res.args,
+        status: res.status,
+        is_error: res.is_error,
+        error_code: res.error_code,
+        phase: res.phase,
+        elicitation_mode: res.elicitation_mode,
+        duration_ms: res.duration_ms,
+        summary: res.summary,
+        result: res.result,
+      };
+      mutateThreadMessages(tid, (prev) =>
+        prev.map((m) => {
+          if (m.id !== botId) return m;
+          const list = m.toolCalls || [];
+          const idx = list.findIndex((t) => t.call_id === callId);
+          const nextTools = idx >= 0 ? list.map((t, i) => (i === idx ? finished : t)) : [...list, finished];
+          return {
+            ...m,
+            toolCalls: nextTools,
+            ...(res.cards ? { cards: res.cards as unknown as CardBundle } : {}),
+            ...(res.elicitation ? { elicitation: res.elicitation as unknown as ElicitationPrompt } : {}),
+          };
+        }),
+      );
+      if (token && !res.is_error) {
+        if (res.tool === 'add_to_cart' || res.tool === 'view_cart') {
+          void apiFetch<Cart>('/api/cart', {}, token).then((c) => setCart(c)).catch(() => undefined);
+        } else if (res.tool === 'place_order' || res.tool === 'cancel_order') {
+          void refreshAll(token);
+          setPreview(null);
+          if (res.tool === 'place_order' && res.result?.order_id) {
+            setSelectedOrder(res.result as unknown as OrderRecord);
+          }
+        }
+      }
+    },
+    onAssistantDelta: (delta) => {
+      const tid = voiceThreadIdRef.current || activeThreadId;
+      const botId = ensureVoiceBotMsg(tid);
+      mutateThreadMessages(tid, (prev) =>
+        prev.map((m) => (m.id === botId ? { ...m, content: m.content + delta } : m)),
+      );
+    },
+    onAssistantDone: (text) => {
+      finalizeCurrentVoiceBot(text || undefined);
+    },
+    onRemoteEndCall: () => {
+      const tid = voiceThreadIdRef.current || activeThreadId;
+      finalizeCurrentVoiceBot();
+      voiceCall.endCall();
+      appendVoiceMarker('voice_stopped', tid);
+    },
   });
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
@@ -348,14 +513,12 @@ export default function App() {
     setShowSettings(false);
   };
 
-  const sendMessage = async (textOverride?: string) => {
+  const sendMessage = async (textOverride?: string): Promise<string> => {
     const text = (textOverride ?? input).trim();
-    if (!text || !token || sending) return;
+    if (!text || !token || sending) return '';
     setInput('');
     setBannerExpandedManual(false);
     setSending(true);
-    const shouldSpeakReply = autoSpeakNextRef.current;
-    autoSpeakNextRef.current = false;
     let streamedReply = '';
 
     // Bind every stream callback to the originating thread so switching chats never corrupts another thread.
@@ -363,7 +526,9 @@ export default function App() {
     const userMsg: ChatMessage = { id: `u_${Date.now()}`, role: 'user', content: text };
     const botId = `a_${Date.now()}`;
     const botMsg: ChatMessage = { id: botId, role: 'assistant', content: '', toolCalls: [], streaming: true };
-    const history = messages.map((m) => ({ role: m.role, content: m.content }));
+    const history = messages
+      .filter((m) => !m.kind)
+      .map((m) => ({ role: m.role, content: m.content }));
     setLiveMsgIds((prev) => ({ ...prev, [botId]: true }));
 
     mutateThreadMessages(originThreadId, (prev) => [...prev, userMsg, botMsg], text);
@@ -436,15 +601,18 @@ export default function App() {
               prev.map((m) => (m.id === botId ? { ...m, streaming: false, ...(elapsedMs !== undefined ? { elapsedMs } : {}) } : m)),
             );
             setSending(false);
-            if (shouldSpeakReply && streamedReply.trim()) {
-              void voice.speak(streamedReply.trim(), botId);
-            }
           },
         },
         originThreadId,
         ctrl.signal,
       );
     } catch (err) {
+      if (ctrl.signal.aborted) {
+        mutateThreadMessages(originThreadId, (prev) =>
+          prev.map((m) => (m.id === botId ? { ...m, streaming: false } : m)),
+        );
+        return '';
+      }
       const msg = err instanceof Error ? err.message : 'Connection interrupted';
       mutateThreadMessages(originThreadId, (prev) =>
         prev.map((m) =>
@@ -457,8 +625,8 @@ export default function App() {
       );
       setSending(false);
     }
+    return streamedReply.trim();
   };
-  sendMessageRef.current = sendMessage;
 
   const updateQty = async (dishId: string, qty: number) => {
     if (!token) return;
@@ -562,8 +730,17 @@ export default function App() {
 
   let latestPreviewMsgId: string | null = null;
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i]?.cards?.preview) {
-      latestPreviewMsgId = messages[i].id;
+    const msg = messages[i];
+    const placedHere =
+      Boolean(msg?.cards?.order) ||
+      Boolean((msg?.toolCalls || []).some((t) => t.tool === 'place_order' && !t.is_error && t.status === 'completed'));
+    if (placedHere) {
+      // An order was already placed after any earlier preview; grey out all older checkout cards.
+      latestPreviewMsgId = null;
+      break;
+    }
+    if (msg?.cards?.preview) {
+      latestPreviewMsgId = msg.id;
       break;
     }
   }
@@ -653,14 +830,45 @@ export default function App() {
     return `Reorder - ${list} from ${o.restaurant_name}`;
   };
 
+  const handleStartVoiceCall = () => {
+    if (voiceCall.isOpen) return;
+    appendVoiceMarker('voice_started');
+    void voiceCall.startCall();
+  };
+
+  const handleEndVoiceCall = () => {
+    if (!voiceCall.isOpen) return;
+    const tid = voiceThreadIdRef.current || activeThreadId;
+    finalizeCurrentVoiceBot();
+    voiceCall.endCall();
+    appendVoiceMarker('voice_stopped', tid);
+  };
+
   const hasText = input.trim().length > 0;
   const isListening = voice.voiceState === 'listening';
   const isTranscribing = voice.voiceState === 'transcribing';
   const isSpeaking = voice.voiceState === 'speaking';
+  const isVoiceCallOpen = voiceCall.isOpen;
 
   const composerForm = (
     <div className="w-full max-w-3xl mx-auto space-y-2">
-      {(isSpeaking || voice.voiceError) && (
+      {/* ChatGPT-style floating circular Genie blob above the composer */}
+      <VoiceCallOverlay
+        isOpen={isVoiceCallOpen}
+        phase={voiceCall.phase}
+        muted={voiceCall.muted}
+        durationSec={voiceCall.durationSec}
+        inputLevel={voiceCall.inputLevel}
+        liveUserText={voiceCall.liveUserText}
+        genieCaption={voiceCall.genieCaption}
+        fillerCaption={voiceCall.fillerCaption}
+        activeToolLabel={voiceCall.activeToolLabel}
+        onToggleMute={voiceCall.toggleMute}
+        onInterrupt={voiceCall.interrupt}
+        onEndCall={handleEndVoiceCall}
+      />
+
+      {(isSpeaking || voice.voiceError || voiceCall.error) && (
         <div className="flex items-center justify-center">
           {isSpeaking ? (
             <button
@@ -679,10 +887,13 @@ export default function App() {
             </button>
           ) : (
             <div className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3.5 py-1 text-xs font-medium text-red-700">
-              <span>{voice.voiceError}</span>
+              <span>{voice.voiceError || voiceCall.error}</span>
               <button
                 type="button"
-                onClick={() => voice.setVoiceError('')}
+                onClick={() => {
+                  voice.setVoiceError('');
+                  voiceCall.setError('');
+                }}
                 className="text-red-500 hover:text-red-800 cursor-pointer"
                 aria-label="Dismiss voice notice"
               >
@@ -696,6 +907,10 @@ export default function App() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (isVoiceCallOpen) {
+            handleEndVoiceCall();
+            return;
+          }
           if (isListening) {
             voice.finishListening();
             return;
@@ -703,16 +918,94 @@ export default function App() {
           if (hasText) {
             sendMessage();
           } else if (!sending && !isTranscribing) {
-            voice.startListening();
+            handleStartVoiceCall();
           }
         }}
         className={`w-full flex items-center gap-2 rounded-2xl border-[1.5px] bg-white/95 backdrop-blur-md p-2 pl-4 shadow-lg shadow-stone-900/5 transition-all duration-200 ${
-          isListening
+          isListening || isVoiceCallOpen
             ? 'border-orange-500 ring-4 ring-orange-500/15 shadow-orange-200/50'
             : 'border-stone-200/90 hover:border-stone-300 focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-500/12 focus-within:shadow-orange-200/40'
         }`}
       >
-        {isListening ? (
+        {isVoiceCallOpen ? (
+          <>
+            {/* Animated voice lines inside the composer text box */}
+            <div className="flex items-center gap-[3px] h-6 shrink-0" aria-hidden="true">
+              {[0.45, 0.85, 1, 0.7, 0.5, 0.9, 0.6].map((weight, i) => {
+                const isUser = voiceCall.phase === 'user_speaking';
+                const isGenie = voiceCall.phase === 'speaking';
+                const isThink = voiceCall.phase === 'thinking';
+                const barColor = voiceCall.muted
+                  ? 'bg-stone-300'
+                  : isUser
+                    ? 'bg-emerald-500'
+                    : isGenie
+                      ? 'bg-orange-500'
+                      : isThink
+                        ? 'bg-amber-500'
+                        : 'bg-sky-500';
+                const dynHeight = isUser
+                  ? `${Math.max(22, Math.min(100, Math.round((0.18 + voiceCall.inputLevel * 1.15 * weight) * 100)))}%`
+                  : undefined;
+                return (
+                  <span
+                    key={i}
+                    className={`w-[3px] rounded-full transition-[height] duration-75 ${barColor} ${
+                      voiceCall.muted
+                        ? 'h-1.5'
+                        : isUser
+                          ? ''
+                          : 'h-full tw-voice-bar'
+                    }`}
+                    style={
+                      isUser
+                        ? { height: dynHeight }
+                        : !voiceCall.muted
+                          ? { animationDelay: `${i * 110}ms`, animationDuration: isGenie ? '0.65s' : isThink ? '1.3s' : '1.7s' }
+                          : undefined
+                    }
+                  />
+                );
+              })}
+            </div>
+            <div className="flex-1 min-w-0 text-[15px] text-stone-700 truncate pl-1">
+              {voiceCall.phase === 'user_speaking' && voiceCall.liveUserText ? (
+                <span className="text-stone-900">{voiceCall.liveUserText}</span>
+              ) : voiceCall.phase === 'thinking' ? (
+                <span className="text-amber-700 font-medium">
+                  {voiceCall.fillerCaption || voiceCall.activeToolLabel || 'Hmm, checking...'}
+                </span>
+              ) : voiceCall.phase === 'speaking' ? (
+                <span className="text-orange-700 font-medium">Genie is speaking...</span>
+              ) : voiceCall.muted ? (
+                <span className="text-stone-400">Microphone muted</span>
+              ) : (
+                <span className="text-stone-400">Speak naturally in English or Hinglish...</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={voiceCall.toggleMute}
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl transition cursor-pointer shrink-0 ${
+                voiceCall.muted
+                  ? 'bg-stone-900 text-white'
+                  : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+              }`}
+              aria-label={voiceCall.muted ? 'Unmute microphone' : 'Mute microphone'}
+              title={voiceCall.muted ? 'Unmute' : 'Mute'}
+            >
+              {voiceCall.muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            </button>
+            <button
+              type="submit"
+              className="inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-extrabold transition cursor-pointer shrink-0 shadow-xs"
+              aria-label="Stop voice mode"
+              title="Stop voice mode"
+            >
+              <PhoneOff className="h-4 w-4 shrink-0" /> End
+            </button>
+          </>
+        ) : isListening ? (
           <>
             <span className="inline-flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
               <span className="w-1 h-2.5 rounded-full bg-orange-500 animate-pulse" />
@@ -734,7 +1027,8 @@ export default function App() {
             <button
               type="submit"
               className="tw-btn-primary inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl text-sm font-extrabold cursor-pointer shrink-0"
-              aria-label="Finish and send voice message"
+              aria-label="Insert dictated text"
+              title="Done dictating"
             >
               <Check className="h-4 w-4 shrink-0" /> Done
             </button>
@@ -763,6 +1057,16 @@ export default function App() {
               placeholder="Ask Genie in English or Hinglish..."
               className="flex-1 bg-transparent text-[15px] text-stone-900 placeholder-stone-400 focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={voice.startListening}
+              disabled={sending}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-40 transition cursor-pointer shrink-0"
+              aria-label="Dictate message into input"
+              title="Dictate to text"
+            >
+              <Mic className="h-4 w-4" />
+            </button>
             {hasText ? (
               <button
                 type="submit"
@@ -777,8 +1081,8 @@ export default function App() {
                 type="submit"
                 disabled={sending}
                 className="inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white disabled:opacity-40 text-sm font-extrabold transition cursor-pointer shrink-0 shadow-xs"
-                aria-label="Speak to Genie"
-                title="Voice mode"
+                aria-label="Start live voice call with Genie"
+                title="Live voice call"
               >
                 <AudioLines className="h-4 w-4 shrink-0" /> Speak
               </button>
@@ -1140,7 +1444,26 @@ export default function App() {
           >
             <div className="max-w-3xl mx-auto space-y-5">
               {messages.map((m) =>
-                m.role === 'user' ? (
+                m.kind === 'voice_started' || m.kind === 'voice_stopped' ? (
+                  <div key={m.id} className="flex items-center gap-3 py-1 select-none animate-step-in">
+                    <div className="flex-1 h-px bg-stone-200/80" />
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                        m.kind === 'voice_started'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-stone-200 bg-stone-100 text-stone-500'
+                      }`}
+                    >
+                      {m.kind === 'voice_started' ? (
+                        <Phone className="h-3 w-3" />
+                      ) : (
+                        <PhoneOff className="h-3 w-3" />
+                      )}
+                      {m.content}
+                    </span>
+                    <div className="flex-1 h-px bg-stone-200/80" />
+                  </div>
+                ) : m.role === 'user' ? (
                   <div key={m.id} className="flex flex-col items-end">
                     <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-xs animate-bubble-pop bg-orange-500 text-white font-medium rounded-br-sm whitespace-pre-wrap">
                       {m.content}
