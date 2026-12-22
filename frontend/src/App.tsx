@@ -60,6 +60,34 @@ import {
   UserProfile,
 } from './types';
 
+const LONG_GAP_MS = 30 * 60 * 1000;
+
+function formatRelativeTime(ts?: number): string {
+  if (!ts) return '';
+  const diff = Date.now() - ts;
+  if (diff < 60_000) return 'Just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
+  const d = new Date(ts);
+  const now = new Date();
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+}
+
+function formatDividerTime(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const timeStr = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return `Today, ${timeStr}`;
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return `Yesterday, ${timeStr}`;
+  const dateStr = d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+  return `${dateStr}, ${timeStr}`;
+}
+
 function makeThread(title = 'New Chat'): ChatThread {
   return {
     id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1275,9 +1303,12 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => { setActiveThreadId(t.id); setSidebarOpen(false); }}
-                      className="flex-1 min-w-0 text-left text-xs truncate cursor-pointer"
+                      className="flex-1 min-w-0 text-left cursor-pointer"
                     >
-                      {t.title}
+                      <div className="text-xs truncate">{t.title}</div>
+                      <div className="text-[10px] font-normal text-stone-400 mt-0.5">
+                        {formatRelativeTime(t.messages[t.messages.length - 1]?.timestamp || t.createdAt)}
+                      </div>
                     </button>
                     <button
                       type="button"
@@ -1484,7 +1515,19 @@ export default function App() {
               }`}
           >
             <div className="max-w-3xl mx-auto space-y-5">
-              {messages.map((m) =>
+              {messages.map((m, idx) => {
+                const prevTs = idx > 0 ? messages[idx - 1].timestamp : undefined;
+                const curTs = m.timestamp || (idx === 0 ? activeThread?.createdAt : undefined);
+                const showTimeDivider =
+                  Boolean(curTs) && (idx === 0 || (prevTs !== undefined && (curTs as number) - prevTs >= LONG_GAP_MS));
+                const divider = showTimeDivider ? (
+                  <div className="flex justify-center py-1 select-none">
+                    <span className="rounded-full bg-stone-100/90 border border-stone-200/70 px-2.5 py-0.5 text-[10px] font-semibold text-stone-500">
+                      {formatDividerTime(curTs as number)}
+                    </span>
+                  </div>
+                ) : null;
+                const itemNode =
                 m.kind === 'voice_started' || m.kind === 'voice_stopped' ? (
                   <div key={m.id} className="flex items-center gap-3 py-1 select-none animate-step-in">
                     <div className="flex-1 h-px bg-stone-200/80" />
@@ -1594,8 +1637,14 @@ export default function App() {
                       )}
                     </div>
                   </div>
-                ),
-              )}
+                );
+                return (
+                  <div key={m.id} className="space-y-4">
+                    {divider}
+                    {itemNode}
+                  </div>
+                );
+              })}
               <div ref={chatEndRef} />
             </div>
           </main>

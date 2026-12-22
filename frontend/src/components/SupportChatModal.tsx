@@ -9,6 +9,11 @@ interface SupportMsg {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  timestamp: number;
+}
+
+function formatSupportTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 }
 
 const QUICK_ISSUES = [
@@ -30,6 +35,7 @@ export function SupportChatModal({ token, order, onClose }: SupportChatModalProp
       id: 'welcome',
       role: 'assistant',
       content: `Hi! I'm Twiggy Care for ${order.order_id} from ${order.restaurant_name}. What can I help with?`,
+      timestamp: Date.now(),
     },
   ]);
   const [input, setInput] = useState('');
@@ -45,7 +51,7 @@ export function SupportChatModal({ token, order, onClose }: SupportChatModalProp
   const sendHelp = async (text: string) => {
     const clean = text.trim();
     if (!clean || sending) return;
-    const userMsg: SupportMsg = { id: `u_${Date.now()}`, role: 'user', content: clean };
+    const userMsg: SupportMsg = { id: `u_${Date.now()}`, role: 'user', content: clean, timestamp: Date.now() };
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
     setInput('');
@@ -75,6 +81,7 @@ export function SupportChatModal({ token, order, onClose }: SupportChatModalProp
           id: `a_${Date.now()}`,
           role: 'assistant',
           content: data.reply || `Noted for ${order.order_id}! This is a demo support placeholder.`,
+          timestamp: Date.now(),
         },
       ]);
     } catch {
@@ -84,6 +91,7 @@ export function SupportChatModal({ token, order, onClose }: SupportChatModalProp
           id: `a_${Date.now()}`,
           role: 'assistant',
           content: `Thanks! I logged "${clean}" for ${order.order_id} (demo support placeholder, no real ticket created).`,
+          timestamp: Date.now(),
         },
       ]);
     } finally {
@@ -99,7 +107,7 @@ export function SupportChatModal({ token, order, onClose }: SupportChatModalProp
   return (
     <AnimatedModal onClose={onClose} maxWidth="max-w-md">
       {(requestClose) => (
-        <div className="flex flex-col h-[520px] max-h-[82vh] overflow-hidden rounded-3xl">
+        <div className="flex flex-col h-[520px] max-h-[82dvh] overflow-hidden rounded-3xl">
           {/* Header */}
           <div className="shrink-0 bg-gradient-to-br from-sky-50 via-white to-orange-50/60 px-5 py-4 border-b border-stone-200/80 flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -127,7 +135,7 @@ export function SupportChatModal({ token, order, onClose }: SupportChatModalProp
             {messages.map((m) => (
               <div
                 key={m.id}
-                className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
                   className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed shadow-xs ${
@@ -138,6 +146,9 @@ export function SupportChatModal({ token, order, onClose }: SupportChatModalProp
                 >
                   {m.content}
                 </div>
+                <span className="mt-1 px-1 text-[10px] text-stone-400">
+                  {formatSupportTime(m.timestamp)}
+                </span>
               </div>
             ))}
             {sending && (
