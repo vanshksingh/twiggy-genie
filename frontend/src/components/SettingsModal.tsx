@@ -125,7 +125,7 @@ export function SettingsModal({
             </div>
           </div>
 
-          <div className="p-5 space-y-4">
+          <div className="p-4 sm:p-5 space-y-3.5 sm:space-y-4">
             {/* City (skinned dropdown) */}
             <div className="space-y-1.5">
               <label className="text-[10px] uppercase tracking-wider font-extrabold text-stone-500 px-0.5">
@@ -167,7 +167,7 @@ export function SettingsModal({
                   value={address}
                   onChange={(e) => { setAddress(e.target.value); setStatus('idle'); }}
                   placeholder="Enter delivery address"
-                  className="tw-input pl-9 pr-3 py-2.5 text-xs font-medium"
+                  className="tw-input pl-9 pr-3 py-2.5 text-base sm:text-xs font-medium"
                 />
               </div>
             </div>
@@ -207,7 +207,7 @@ export function SettingsModal({
                     setStatus('idle');
                   }}
                   placeholder="e.g. 1000"
-                  className="tw-input pl-9 pr-3 py-2.5 text-xs font-bold"
+                  className="tw-input pl-9 pr-3 py-2.5 text-base sm:text-xs font-bold"
                 />
               </div>
               <p className="text-[11px] text-stone-500 px-0.5">
