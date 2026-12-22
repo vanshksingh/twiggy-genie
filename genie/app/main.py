@@ -404,7 +404,7 @@ async def create_realtime_token(
             "audio": {
                 "input": {
                     "transcription": {
-                        "model": s.stt_model,
+                        "model": "whisper-1",
                         "language": "en",
                     },
                     "turn_detection": {
