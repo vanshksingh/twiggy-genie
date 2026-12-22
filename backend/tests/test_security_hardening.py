@@ -54,3 +54,56 @@ def test_auth_login_endpoint_enforces_429(sc: TestClient):
     assert int(last.headers.get("retry-after", "0")) >= 1
     assert last.headers.get("x-ratelimit-limit") == "20"
     assert last.headers.get("x-content-type-options") == "nosniff"
+
+
+def test_approval_page_cookie_auto_signin_and_demo_preserve_session(sc: TestClient):
+    # 1. Normal demo login creates session cookie and resets demo state
+    r_login = sc.post(
+        "/api/auth/login",
+        json={"email": "demo.veg@twiggy.local", "password": "password123"},
+        headers={"X-Forwarded-For": "198.51.100.10"},
+    )
+    assert r_login.status_code == 200
+    assert "twiggy_session" in r_login.cookies
+
+    # 2. Build a > ₹2,000 cart & create preview/approval
+    rests = sc.get("/api/restaurants?city=Bengaluru&open_only=true&limit=15").json()["restaurants"]
+    added = False
+    for r in rests:
+        dishes = sc.get(f"/api/restaurants/{r['id']}/menu?safe_only=true").json()["dishes"]
+        if dishes:
+            d = max(dishes, key=lambda x: x["price"])
+            qty = max(1, (2050 // d["price"]) + 1)
+            ar = sc.post("/api/cart/items", json={"dish_id": d["id"], "quantity": qty})
+            if ar.status_code == 200 and ar.json()["total"] > 2000:
+                added = True
+                break
+    assert added
+    prev = sc.post("/api/orders/preview", json={}).json()
+    apr_id = prev["approval_id"]
+    assert apr_id
+
+    # 3. Sign in again from approval page (preserve_session=true) -> MUST NOT wipe pending approval!
+    r_login2 = sc.post(
+        "/api/auth/login",
+        json={"email": "demo.veg@twiggy.local", "password": "password123", "preserve_session": True},
+        headers={"X-Forwarded-For": "198.51.100.11"},
+    )
+    assert r_login2.status_code == 200
+    r_apr = sc.get(f"/api/approvals/{apr_id}")
+    assert r_apr.status_code == 200
+    assert r_apr.json()["status"] == "PENDING"
+
+    # 4. HTML pages use cookie auto sign-in and preserve_session, without raw <pre> JSON dumps
+    for path in (f"/approve/{apr_id}", "/onboarding/allergens"):
+        page = sc.get(path)
+        assert page.status_code == 200
+        assert "preserve_session: true" in page.text
+        assert "initSession" in page.text
+        assert "<pre" not in page.text
+
+    # 5. Logout clears session cookie
+    r_out = sc.post("/api/auth/logout")
+    assert r_out.status_code == 200
+    assert sc.get("/api/auth/me").status_code == 401
+

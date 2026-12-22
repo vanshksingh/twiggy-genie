@@ -257,9 +257,10 @@ async def place_order(
                     )
                     elicitation_sent = True
                     elicitation_action = getattr(elicit_res, "action", None)
-                except Exception:
+                except Exception as el_exc:
                     # Client doesn't support URL-mode elicitation (e.g. stateless HTTP / eval harness).
                     # Fall back cleanly to structured approval_required response.
+                    print(f"[mcp-elicit] url elicitation unavailable ({type(el_exc).__name__})", flush=True)
                     elicitation_sent = False
 
                 # Even if client reports "accept", NEVER treat elicitation response as approval:

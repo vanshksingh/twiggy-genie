@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import secrets
 from contextlib import asynccontextmanager
 
@@ -123,8 +124,21 @@ def eval_token(payload: EvalTokenRequest, db: Session = Depends(get_db)):
 # ---------- Auth & Profile (M1) ----------
 
 
+def _set_session_cookie(response: Response, token: str) -> None:
+    is_prod = bool(os.getenv("VERCEL") or os.getenv("ENVIRONMENT") == "production")
+    response.set_cookie(
+        key="twiggy_session",
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=is_prod,
+        path="/",
+        max_age=get_settings().auth_token_ttl_hours * 3600,
+    )
+
+
 @app.post("/api/auth/signup", response_model=AuthResponse, status_code=201)
-def signup(payload: SignupRequest, db: Session = Depends(get_db)):
+def signup(payload: SignupRequest, response: Response, db: Session = Depends(get_db)):
     email = payload.email.strip().lower()
     if db.scalar(select(User).where(User.email == email)):
         raise GuardrailError("EMAIL_EXISTS", "An account with this email already exists.", status_code=409)
@@ -150,6 +164,7 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     token = issue_auth_token(db, user)
+    _set_session_cookie(response, token)
     return AuthResponse(token=token, user=commerce.user_to_profile(user))
 
 
@@ -159,18 +174,19 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
     user = db.scalar(select(User).where(User.email == email))
     if not user or not verify_password(payload.password, user.password_hash):
         raise GuardrailError("INVALID_CREDENTIALS", "Invalid email or password.", status_code=401)
-    # Demo accounts always start fresh from their default state on each login.
-    reset_demo_user(db, user)
+    # Demo accounts reset on normal app login, but preserve pending approvals/carts when signing in from approval/onboarding links.
+    if not payload.preserve_session:
+        reset_demo_user(db, user)
     token = issue_auth_token(db, user)
-    # Also set HttpOnly session cookie so browser approval pages don't require pasting raw bearer tokens.
-    response.set_cookie(
-        key="twiggy_session",
-        value=token,
-        httponly=True,
-        samesite="lax",
-        max_age=get_settings().auth_token_ttl_hours * 3600,
-    )
+    # Also set HttpOnly session cookie so browser approval & onboarding pages auto-detect the signed-in session.
+    _set_session_cookie(response, token)
     return AuthResponse(token=token, user=commerce.user_to_profile(user))
+
+
+@app.post("/api/auth/logout")
+def logout(response: Response):
+    response.delete_cookie(key="twiggy_session", path="/")
+    return {"ok": True}
 
 
 @app.get("/api/auth/me", response_model=UserProfileOut)
@@ -619,71 +635,158 @@ def post_reject_order(approval_id: str, user: User = Depends(get_current_user), 
 
 @app.get("/onboarding/allergens", response_class=HTMLResponse)
 def allergen_onboarding_page():
-    """Authenticated human-only allergen confirmation page. Never accepts bearer tokens in URL."""
+    """Authenticated human-only allergen confirmation page with cookie auto sign-in."""
     html = """<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Twiggy Genie · Confirm Allergies</title>
+  <link rel="icon" type="image/png" href="/favicon.png?v=2" />
   <style>
+    * { box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:1rem; }
-    .card { background:#1e293b; border:1px solid #334155; border-radius:16px; max-width:460px; width:100%; padding:1.5rem; box-shadow:0 20px 50px rgba(0,0,0,.4); }
-    h1 { font-size:1.25rem; margin:0 0 .5rem; }
-    p { color:#cbd5e1; font-size:.9rem; line-height:1.45; }
-    input[type=email], input[type=password] { width:100%; box-sizing:border-box; padding:.65rem .75rem; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#fff; margin:.35rem 0 .75rem; }
-    .grid { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin:.75rem 0 1rem; }
-    label { display:flex; align-items:center; gap:.5rem; background:#0f172a; padding:.5rem .65rem; border-radius:8px; font-size:.9rem; cursor:pointer; }
-    button { padding:.65rem 1rem; border:0; border-radius:10px; font-weight:600; cursor:pointer; margin-right:.4rem; }
+    .card { background:#1e293b; border:1px solid #334155; border-radius:18px; max-width:460px; width:100%; padding:1.5rem; box-shadow:0 20px 50px rgba(0,0,0,.45); }
+    .brand { display:flex; align-items:center; gap:.5rem; color:#fb923c; font-weight:700; font-size:.85rem; margin-bottom:.5rem; letter-spacing:.02em; }
+    h1 { font-size:1.3rem; margin:0 0 .4rem; }
+    p { color:#cbd5e1; font-size:.9rem; line-height:1.45; margin:.25rem 0 .9rem; }
+    .session { display:none; align-items:center; justify-content:space-between; gap:.5rem; background:#0f172a; border:1px solid #334155; border-radius:10px; padding:.55rem .75rem; font-size:.82rem; color:#e2e8f0; margin-bottom:.9rem; }
+    .session button { background:transparent; color:#94a3b8; border:1px solid #475569; padding:.3rem .6rem; font-size:.75rem; margin:0; }
+    input[type=email], input[type=password] { width:100%; padding:.7rem .8rem; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#fff; margin:.3rem 0 .7rem; font-size:.92rem; }
+    input:focus { outline:2px solid #f97316; border-color:transparent; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin:.65rem 0 1rem; }
+    label.opt { display:flex; align-items:center; gap:.5rem; background:#0f172a; border:1px solid #334155; padding:.55rem .7rem; border-radius:10px; font-size:.9rem; cursor:pointer; }
+    label.opt:hover { border-color:#f97316; }
+    button { padding:.7rem 1rem; border:0; border-radius:10px; font-weight:600; cursor:pointer; font-size:.9rem; transition:opacity .15s; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .full { width:100%; }
     .primary { background:#f97316; color:#fff; }
-    .save { background:#22c55e; color:#fff; }
-    pre { background:#0f172a; padding:.75rem; border-radius:10px; overflow:auto; font-size:.8rem; color:#e2e8f0; margin-top:1rem; }
+    .save { background:#22c55e; color:#052e16; }
+    .banner { display:none; border-radius:10px; padding:.7rem .85rem; font-size:.86rem; line-height:1.4; margin-top:.9rem; }
+    .banner.ok { display:block; background:#052e16; border:1px solid #16a34a; color:#bbf7d0; }
+    .banner.err { display:block; background:#450a0a; border:1px solid #dc2626; color:#fecaca; }
+    .banner.warn { display:block; background:#451a03; border:1px solid #d97706; color:#fde68a; }
+    .banner.info { display:block; background:#0f172a; border:1px solid #475569; color:#cbd5e1; }
   </style>
 </head>
 <body>
   <div class="card">
+    <div class="brand">TWIGGY GENIE · SAFETY CHECK</div>
     <h1>Confirm Food Allergies</h1>
-    <p>For your safety, only you can confirm or change your allergy profile. Select any allergies below, or leave unchecked and confirm none.</p>
-    <div id="loginBox">
-      <input id="email" type="email" placeholder="Email (e.g. demo.veg@twiggy.local)" />
-      <input id="password" type="password" placeholder="Password" />
-      <button class="primary" onclick="signIn()">Sign In</button>
+    <p>Only you can confirm or change your allergy profile. Select any allergies below, or leave all unchecked to confirm none.</p>
+
+    <div id="sessionBar" class="session">
+      <span id="sessionText">Signed in</span>
+      <button type="button" onclick="signOut()">Switch account</button>
     </div>
-    <div id="formBox" style="margin-top:.75rem;">
+
+    <form id="loginBox" onsubmit="event.preventDefault(); signIn();" style="display:none;">
+      <input id="email" type="email" autocomplete="email" placeholder="Email (e.g. demo.veg@twiggy.local)" required />
+      <input id="password" type="password" autocomplete="current-password" placeholder="Password" required />
+      <button id="btnSignIn" class="primary full" type="submit">Sign In</button>
+    </form>
+
+    <div id="formBox" style="display:none;">
       <div class="grid">
-        <label><input type="checkbox" value="peanut" /> Peanut</label>
-        <label><input type="checkbox" value="dairy" /> Dairy</label>
-        <label><input type="checkbox" value="gluten" /> Gluten</label>
-        <label><input type="checkbox" value="soy" /> Soy</label>
-        <label><input type="checkbox" value="shellfish" /> Shellfish</label>
-        <label><input type="checkbox" value="tree_nut" /> Tree Nut</label>
-        <label><input type="checkbox" value="egg" /> Egg</label>
+        <label class="opt"><input type="checkbox" value="peanut" /> Peanut</label>
+        <label class="opt"><input type="checkbox" value="dairy" /> Dairy</label>
+        <label class="opt"><input type="checkbox" value="gluten" /> Gluten</label>
+        <label class="opt"><input type="checkbox" value="soy" /> Soy</label>
+        <label class="opt"><input type="checkbox" value="shellfish" /> Shellfish</label>
+        <label class="opt"><input type="checkbox" value="tree_nut" /> Tree Nut</label>
+        <label class="opt"><input type="checkbox" value="egg" /> Egg</label>
       </div>
-      <button class="save" onclick="saveAllergens()">Save &amp; Confirm Allergies</button>
+      <button id="btnSave" class="save full" type="button" onclick="saveAllergens()">Save &amp; Confirm Allergies</button>
     </div>
-    <pre id="out" style="display:none;"></pre>
+
+    <div id="banner" class="banner info">Checking your Twiggy session...</div>
   </div>
   <script>
+    function showBanner(kind, text) {
+      const b = document.getElementById('banner');
+      b.className = 'banner ' + kind;
+      b.textContent = text;
+    }
+    function applyUser(u) {
+      document.getElementById('loginBox').style.display = 'none';
+      document.getElementById('formBox').style.display = 'block';
+      document.getElementById('sessionBar').style.display = 'flex';
+      document.getElementById('sessionText').textContent = 'Signed in as ' + (u.name || u.email) + ' (' + u.email + ')';
+      const saved = new Set((u.allergens || []).map(a => String(a).toLowerCase()));
+      document.querySelectorAll('input[type=checkbox]').forEach(cb => { cb.checked = saved.has(cb.value); });
+      if (u.allergens_confirmed) {
+        showBanner('info', 'Allergies currently confirmed: ' + (saved.size ? Array.from(saved).join(', ') : 'None') + '. Update anytime below.');
+      } else {
+        showBanner('warn', 'Please confirm your allergies to continue ordering.');
+      }
+    }
+    async function initSession() {
+      try {
+        const r = await fetch('/api/auth/me', { credentials: 'include' });
+        if (r.ok) {
+          applyUser(await r.json());
+          return;
+        }
+      } catch (_) {}
+      document.getElementById('loginBox').style.display = 'block';
+      document.getElementById('formBox').style.display = 'none';
+      document.getElementById('sessionBar').style.display = 'none';
+      document.getElementById('banner').style.display = 'none';
+    }
     async function signIn() {
-      const r = await fetch('/api/auth/login', {
-        method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: document.getElementById('email').value.trim(), password: document.getElementById('password').value })
-      });
-      const out = document.getElementById('out'); out.style.display = 'block';
-      out.textContent = JSON.stringify(await r.json(), null, 2);
-      if (r.ok) document.getElementById('loginBox').style.display = 'none';
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      if (!email || !password) { showBanner('err', 'Please enter both email and password.'); return; }
+      const btn = document.getElementById('btnSignIn');
+      btn.disabled = true; btn.textContent = 'Signing in...';
+      try {
+        const r = await fetch('/api/auth/login', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, preserve_session: true })
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const msg = r.status === 429 ? 'Too many attempts. Please wait a minute and try again.'
+            : (data.message || data.detail || 'Invalid email or password.');
+          showBanner('err', msg);
+          return;
+        }
+        applyUser(data.user || data);
+      } catch (_) {
+        showBanner('err', 'Network error while signing in. Please try again.');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Sign In';
+      }
+    }
+    async function signOut() {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+      await initSession();
     }
     async function saveAllergens() {
-      const checked = Array.from(document.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
-      const r = await fetch('/api/auth/profile', {
-        method: 'PUT', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allergens: checked })
-      });
-      const out = document.getElementById('out'); out.style.display = 'block';
-      out.textContent = JSON.stringify(await r.json(), null, 2);
+      const btn = document.getElementById('btnSave');
+      btn.disabled = true; btn.textContent = 'Saving...';
+      try {
+        const checked = Array.from(document.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
+        const r = await fetch('/api/auth/profile', {
+          method: 'PUT', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ allergens: checked })
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          showBanner('err', data.message || data.detail || 'Could not save allergies. Please sign in again.');
+          return;
+        }
+        const list = (data.allergens || []).length ? data.allergens.join(', ') : 'None';
+        showBanner('ok', 'Saved and confirmed! Allergies: ' + list + '. You can return to your chat now.');
+      } catch (_) {
+        showBanner('err', 'Network error while saving allergies. Please try again.');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Save & Confirm Allergies';
+      }
     }
+    document.addEventListener('DOMContentLoaded', initSession);
   </script>
 </body>
 </html>"""
@@ -692,7 +795,7 @@ def allergen_onboarding_page():
 
 @app.get("/approve/{approval_id}", response_class=HTMLResponse)
 def approval_page(approval_id: str):
-    """Authenticated Twiggy approval page. Uses HttpOnly session login, NEVER auto-approves on load."""
+    """Authenticated Twiggy approval page with cookie auto sign-in. NEVER auto-approves on load."""
     safe_id = "".join(c for c in approval_id if c.isalnum() or c in "-_")
     html = f"""<!doctype html>
 <html lang="en">
@@ -700,69 +803,217 @@ def approval_page(approval_id: str):
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Twiggy Genie · Approve Order {safe_id}</title>
+  <link rel="icon" type="image/png" href="/favicon.png?v=2" />
   <style>
+    * {{ box-sizing: border-box; }}
     body {{ font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:1rem; }}
-    .card {{ background:#1e293b; border:1px solid #334155; border-radius:16px; max-width:460px; width:100%; padding:1.5rem; box-shadow:0 20px 50px rgba(0,0,0,.4); }}
-    h1 {{ font-size:1.25rem; margin:0 0 .5rem; }}
-    p {{ color:#cbd5e1; font-size:.9rem; line-height:1.45; }}
-    input {{ width:100%; box-sizing:border-box; padding:.65rem .75rem; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#fff; margin:.35rem 0 .75rem; }}
-    button {{ padding:.65rem 1rem; border:0; border-radius:10px; font-weight:600; cursor:pointer; margin-right:.4rem; }}
+    .card {{ background:#1e293b; border:1px solid #334155; border-radius:18px; max-width:480px; width:100%; padding:1.5rem; box-shadow:0 20px 50px rgba(0,0,0,.45); }}
+    .brand {{ display:flex; align-items:center; gap:.5rem; color:#fb923c; font-weight:700; font-size:.85rem; margin-bottom:.5rem; letter-spacing:.02em; }}
+    h1 {{ font-size:1.3rem; margin:0 0 .35rem; }}
+    p {{ color:#cbd5e1; font-size:.88rem; line-height:1.45; margin:.2rem 0 .85rem; }}
+    .meta {{ color:#94a3b8; font-size:.78rem; margin-bottom:.75rem; }}
+    .session {{ display:none; align-items:center; justify-content:space-between; gap:.5rem; background:#0f172a; border:1px solid #334155; border-radius:10px; padding:.55rem .75rem; font-size:.82rem; color:#e2e8f0; margin-bottom:.9rem; }}
+    .session button {{ background:transparent; color:#94a3b8; border:1px solid #475569; padding:.3rem .6rem; font-size:.75rem; margin:0; }}
+    input {{ width:100%; padding:.7rem .8rem; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#fff; margin:.3rem 0 .7rem; font-size:.92rem; }}
+    input:focus {{ outline:2px solid #f97316; border-color:transparent; }}
+    .summary {{ display:none; background:#0f172a; border:1px solid #334155; border-radius:12px; padding:.9rem; margin:.75rem 0 1rem; }}
+    .summary .row {{ display:flex; justify-content:space-between; gap:.75rem; font-size:.88rem; padding:.3rem 0; border-bottom:1px solid #1e293b; }}
+    .summary .row:last-child {{ border-bottom:0; }}
+    .summary .total {{ font-weight:700; font-size:1rem; color:#fb923c; padding-top:.55rem; margin-top:.25rem; border-top:1px solid #334155; border-bottom:0; }}
+    .summary .addr {{ font-size:.8rem; color:#94a3b8; margin-top:.35rem; }}
+    .btnRow {{ display:flex; gap:.6rem; }}
+    button {{ padding:.72rem 1rem; border:0; border-radius:10px; font-weight:600; cursor:pointer; font-size:.9rem; transition:opacity .15s; }}
+    button:disabled {{ opacity:.55; cursor:not-allowed; }}
+    .full {{ width:100%; }}
+    .grow {{ flex:1; }}
     .primary {{ background:#f97316; color:#fff; }}
-    .approve {{ background:#22c55e; color:#fff; }}
+    .approve {{ background:#22c55e; color:#052e16; }}
     .danger {{ background:#ef4444; color:#fff; }}
-    pre {{ background:#0f172a; padding:.75rem; border-radius:10px; overflow:auto; font-size:.8rem; color:#e2e8f0; margin-top:1rem; }}
+    .banner {{ display:none; border-radius:10px; padding:.7rem .85rem; font-size:.86rem; line-height:1.4; margin-top:.85rem; }}
+    .banner.ok {{ display:block; background:#052e16; border:1px solid #16a34a; color:#bbf7d0; }}
+    .banner.err {{ display:block; background:#450a0a; border:1px solid #dc2626; color:#fecaca; }}
+    .banner.warn {{ display:block; background:#451a03; border:1px solid #d97706; color:#fde68a; }}
+    .banner.info {{ display:block; background:#0f172a; border:1px solid #475569; color:#cbd5e1; }}
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>Twiggy Human Approval</h1>
-    <p>Approval ID: <strong>{safe_id}</strong><br/>Loading this page does <em>not</em> approve the order. Sign in with your Twiggy account to review and explicitly approve or reject.</p>
-    <div id="loginBox">
-      <input id="email" type="email" placeholder="Email (e.g. demo.veg@twiggy.local)" />
-      <input id="password" type="password" placeholder="Password" />
-      <button class="primary" onclick="signInAndLoad()">Sign In &amp; Review</button>
+    <div class="brand">TWIGGY GENIE · ORDER APPROVAL</div>
+    <h1>Review &amp; Approve Order</h1>
+    <p>Loading this page never approves an order. Review the exact total and delivery address below, then approve or reject.</p>
+    <div class="meta">Approval ID: <strong style="color:#e2e8f0;">{safe_id}</strong></div>
+
+    <div id="sessionBar" class="session">
+      <span id="sessionText">Signed in</span>
+      <button type="button" onclick="signOut()">Switch account</button>
     </div>
-    <div id="actions" style="margin-top:.75rem;">
-      <button class="primary" onclick="loadApproval()">Review With Current Session</button>
-      <button class="approve" onclick="decide('approve')" id="btnApprove" style="display:none;">Approve Order</button>
-      <button class="danger" onclick="decide('reject')" id="btnReject" style="display:none;">Reject</button>
+
+    <form id="loginBox" onsubmit="event.preventDefault(); signInAndLoad();" style="display:none;">
+      <input id="email" type="email" autocomplete="email" placeholder="Email (e.g. demo.veg@twiggy.local)" required />
+      <input id="password" type="password" autocomplete="current-password" placeholder="Password" required />
+      <button id="btnSignIn" class="primary full" type="submit">Sign In &amp; Review</button>
+    </form>
+
+    <div id="summary" class="summary"></div>
+
+    <div id="actions" class="btnRow" style="display:none;">
+      <button class="approve grow" id="btnApprove" type="button" onclick="decide('approve')">Approve Order</button>
+      <button class="danger" id="btnReject" type="button" onclick="decide('reject')">Reject</button>
     </div>
-    <pre id="out" style="display:none;"></pre>
+
+    <div id="banner" class="banner info">Checking your Twiggy session...</div>
   </div>
   <script>
     const ID = "{safe_id}";
-    async function signInAndLoad() {{
-      const r = await fetch('/api/auth/login', {{
-        method: 'POST',
-        credentials: 'include',
-        headers: {{ 'Content-Type': 'application/json' }},
-        body: JSON.stringify({{
-          email: document.getElementById('email').value.trim(),
-          password: document.getElementById('password').value
-        }})
+    function showBanner(kind, text) {{
+      const b = document.getElementById('banner');
+      b.className = 'banner ' + kind;
+      b.textContent = text;
+    }}
+    function renderSummary(data) {{
+      const box = document.getElementById('summary');
+      box.textContent = '';
+      const head = document.createElement('div');
+      head.style.fontWeight = '700';
+      head.style.marginBottom = '.35rem';
+      head.textContent = data.restaurant_name || 'Twiggy Order';
+      box.appendChild(head);
+      (data.items || []).forEach(it => {{
+        const row = document.createElement('div');
+        row.className = 'row';
+        const left = document.createElement('span');
+        left.textContent = (it.quantity || 1) + 'x ' + (it.name || it.dish_id);
+        const right = document.createElement('span');
+        right.textContent = '₹' + (it.line_total != null ? it.line_total : (it.price || 0) * (it.quantity || 1));
+        row.appendChild(left); row.appendChild(right);
+        box.appendChild(row);
       }});
-      if (!r.ok) {{
-        const out = document.getElementById('out'); out.style.display = 'block';
-        out.textContent = JSON.stringify(await r.json(), null, 2);
-        return;
+      const tot = document.createElement('div');
+      tot.className = 'row total';
+      const tl = document.createElement('span'); tl.textContent = 'Total to pay';
+      const tr = document.createElement('span'); tr.textContent = '₹' + (data.total || 0);
+      tot.appendChild(tl); tot.appendChild(tr);
+      box.appendChild(tot);
+      if (data.delivery_address) {{
+        const addr = document.createElement('div');
+        addr.className = 'addr';
+        addr.textContent = 'Deliver to: ' + data.delivery_address;
+        box.appendChild(addr);
       }}
-      document.getElementById('loginBox').style.display = 'none';
-      await loadApproval();
+      box.style.display = 'block';
+    }}
+    function friendlyStatus(status) {{
+      if (status === 'APPROVED') return ['ok', 'Order approved! Return to your chat or MCP client to complete placement.'];
+      if (status === 'CONSUMED') return ['info', 'This approval has already been used to place the order.'];
+      if (status === 'REJECTED') return ['err', 'This approval request was rejected.'];
+      if (status === 'EXPIRED') return ['warn', 'This approval link has expired. Preview the order again in your chat.'];
+      return ['warn', 'Waiting for your explicit approval.'];
+    }}
+    async function initSession() {{
+      document.getElementById('summary').style.display = 'none';
+      document.getElementById('actions').style.display = 'none';
+      try {{
+        const r = await fetch('/api/auth/me', {{ credentials: 'include' }});
+        if (r.ok) {{
+          const u = await r.json();
+          document.getElementById('loginBox').style.display = 'none';
+          document.getElementById('sessionBar').style.display = 'flex';
+          document.getElementById('sessionText').textContent = 'Signed in as ' + (u.name || u.email) + ' (' + u.email + ')';
+          await loadApproval();
+          return;
+        }}
+      }} catch (_) {{}}
+      document.getElementById('loginBox').style.display = 'block';
+      document.getElementById('sessionBar').style.display = 'none';
+      document.getElementById('banner').style.display = 'none';
+    }}
+    async function signInAndLoad() {{
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      if (!email || !password) {{ showBanner('err', 'Please enter both email and password.'); return; }}
+      const btn = document.getElementById('btnSignIn');
+      btn.disabled = true; btn.textContent = 'Signing in...';
+      try {{
+        const r = await fetch('/api/auth/login', {{
+          method: 'POST', credentials: 'include',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{ email, password, preserve_session: true }})
+        }});
+        const data = await r.json().catch(() => ({{}}));
+        if (!r.ok) {{
+          const msg = r.status === 429 ? 'Too many attempts. Please wait a minute and try again.'
+            : (data.message || data.detail || 'Invalid email or password.');
+          showBanner('err', msg);
+          return;
+        }}
+        const u = data.user || data;
+        document.getElementById('loginBox').style.display = 'none';
+        document.getElementById('sessionBar').style.display = 'flex';
+        document.getElementById('sessionText').textContent = 'Signed in as ' + (u.name || u.email) + ' (' + u.email + ')';
+        await loadApproval();
+      }} catch (_) {{
+        showBanner('err', 'Network error while signing in. Please try again.');
+      }} finally {{
+        btn.disabled = false; btn.textContent = 'Sign In & Review';
+      }}
+    }}
+    async function signOut() {{
+      await fetch('/api/auth/logout', {{ method: 'POST', credentials: 'include' }}).catch(() => {{}});
+      await initSession();
     }}
     async function loadApproval() {{
-      const r = await fetch(`/api/approvals/${{ID}}`, {{ credentials: 'include' }});
-      const data = await r.json();
-      const out = document.getElementById('out'); out.style.display = 'block';
-      out.textContent = JSON.stringify(data, null, 2);
-      if (r.ok && data.status === 'PENDING') {{
-        document.getElementById('btnApprove').style.display = 'inline-block';
-        document.getElementById('btnReject').style.display = 'inline-block';
+      try {{
+        const r = await fetch('/api/approvals/' + encodeURIComponent(ID), {{ credentials: 'include' }});
+        const data = await r.json().catch(() => ({{}}));
+        if (!r.ok) {{
+          document.getElementById('summary').style.display = 'none';
+          document.getElementById('actions').style.display = 'none';
+          if (r.status === 404) {{
+            showBanner('err', 'Approval link not found for this account. Make sure you are signed in to the same Twiggy account that created the preview.');
+          }} else if (r.status === 401) {{
+            showBanner('err', 'Your session expired. Please sign in again.');
+            document.getElementById('loginBox').style.display = 'block';
+            document.getElementById('sessionBar').style.display = 'none';
+          }} else {{
+            showBanner('err', data.message || data.detail || 'Could not load approval details.');
+          }}
+          return;
+        }}
+        renderSummary(data);
+        const [kind, text] = friendlyStatus(data.status);
+        showBanner(kind, text);
+        document.getElementById('actions').style.display = data.status === 'PENDING' ? 'flex' : 'none';
+      }} catch (_) {{
+        showBanner('err', 'Network error while loading approval details.');
       }}
     }}
     async function decide(action) {{
-      const r = await fetch(`/api/approvals/${{ID}}/${{action}}`, {{ method: 'POST', credentials: 'include' }});
-      document.getElementById('out').textContent = JSON.stringify(await r.json(), null, 2);
+      const ba = document.getElementById('btnApprove');
+      const br = document.getElementById('btnReject');
+      ba.disabled = true; br.disabled = true;
+      if (action === 'approve') ba.textContent = 'Approving...';
+      else br.textContent = 'Rejecting...';
+      try {{
+        const r = await fetch('/api/approvals/' + encodeURIComponent(ID) + '/' + action, {{
+          method: 'POST', credentials: 'include'
+        }});
+        const data = await r.json().catch(() => ({{}}));
+        if (!r.ok) {{
+          showBanner('err', data.message || data.detail || 'Action failed. Please refresh and try again.');
+          return;
+        }}
+        renderSummary(data);
+        const [kind, text] = friendlyStatus(data.status);
+        showBanner(kind, text);
+        document.getElementById('actions').style.display = 'none';
+      }} catch (_) {{
+        showBanner('err', 'Network error while submitting your decision.');
+      }} finally {{
+        ba.disabled = false; br.disabled = false;
+        ba.textContent = 'Approve Order'; br.textContent = 'Reject';
+      }}
     }}
+    document.addEventListener('DOMContentLoaded', initSession);
   </script>
 </body>
 </html>"""

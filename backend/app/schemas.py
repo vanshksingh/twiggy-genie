@@ -44,6 +44,7 @@ class SignupRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+    preserve_session: bool = False
 
 
 class ProfileUpdateRequest(BaseModel):
