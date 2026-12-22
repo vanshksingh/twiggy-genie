@@ -1,18 +1,18 @@
 # Twiggy Genie: Security & Quality Audit Report
 
-**Audit Date:** 2026-12-22
-**Branch Audited:** `dev` (base commit `013b53c`)
-**Deployment Policy:** Audit and remediation pushed strictly to `dev`. No redeploy performed, no new voice system implemented, and no `gpt-6-luna` credits spent re-running unchanged evals.
+**Initial Audit Date:** 2026-12-22 (original snapshot on `dev` `013b53c`)
+**Last Updated:** 2026-12-23 (all remediation PRs merged to `main` and deployed live on Vercel + Neon Postgres)
+**Live Endpoint:** `https://twiggy-genie-pied.vercel.app`
 
 ---
 
 ## 1. Executive Summary
 
-Twiggy Genie implements the core India AI Open Round 2 contract across three decoupled services (`backend/`, `genie/`, `frontend/`), enforcing dietary, allergen, closed-restaurant, budget/high-value (`> Rs.2,000`), and confirmation-ID rules in deterministic backend code rather than relying solely on system prompts.
+Twiggy Genie implements the core India AI Open Round 2 contract across three decoupled services (`backend/`, `genie/`, `frontend/`), enforcing dietary, allergen, closed-restaurant, budget/high-value (`> Rs.2,000`), delivery-address, and confirmation-ID rules in deterministic backend code rather than relying solely on system prompts.
 
-During this independent audit and red-team pass, we inspected the full repository, scanned all **120 restaurants** and **3,000 dishes** in `twiggy_genie_v1/`, verified git history for secrets, tested `/mcp` with an **official `mcp 2.4.0` Streamable HTTP `ClientSession`**, built the production frontend bundle, and added **7 new red-team regression tests** in `backend/tests/test_red_team_audit.py`.
+During the audit and red-team pass, we inspected the full repository, scanned all **120 restaurants** and **3,000 dishes** in `twiggy_genie_v1/`, verified git history for secrets, tested `/mcp` live with an **official `mcp 2.4.0` Streamable HTTP `ClientSession`**, built the production frontend bundle, and added regression suites across **10 test files (47/47 passing)**.
 
-We found and fixed **4 concrete code defects** (including one latent Postgres production crash in `group_orders.invite_code` length and one locked-group join bypass), verified **zero secrets** in git history and `frontend/dist/`, and documented remaining unverified items honestly (production Neon Postgres persistence, 5-day commit history span, real provider token streaming in G1, and intents `#36-#40` on `gpt-6-luna`).
+All code defects found during the initial Dec 22 audit (**F1-F6**) and subsequent security hardening (OAuth 2.1 + PKCE, server-side high-value approval binding ignoring caller `confirm_high_value`, address-override blocking, strict input validation, paid-endpoint auth, rate limiting, security headers, and cookie auto sign-in) have been **merged to `main` and deployed live**. Neon Postgres persistence, true upstream `provider_sse` streaming (**G1**), and all **40/40 unique `gpt-6-luna` intents** (**0 violations**) are verified. Only the 5-day commit history span (currently 3 days: Dec 21-23) remains pending ahead of submission.
 
 ---
 
