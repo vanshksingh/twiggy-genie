@@ -1303,12 +1303,9 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => { setActiveThreadId(t.id); setSidebarOpen(false); }}
-                      className="flex-1 min-w-0 text-left cursor-pointer"
+                      className="flex-1 min-w-0 text-left text-xs truncate cursor-pointer"
                     >
-                      <div className="text-xs truncate">{t.title}</div>
-                      <div className="text-[10px] font-normal text-stone-400 mt-0.5">
-                        {formatRelativeTime(t.messages[t.messages.length - 1]?.timestamp || t.createdAt)}
-                      </div>
+                      {t.title}
                     </button>
                     <button
                       type="button"
@@ -1327,7 +1324,11 @@ export default function App() {
               ) : visibleOrders.length === 0 ? (
                 <p className="text-xs text-stone-400 text-center py-8">No past orders yet.</p>
               ) : (
-                visibleOrders.map((o) => (
+                visibleOrders.map((o) => {
+                  const itemCount = o.items.reduce((sum, it) => sum + (it.quantity || 1), 0);
+                  const placedMs = Date.parse(o.placed_at);
+                  const timeLabel = Number.isFinite(placedMs) ? formatRelativeTime(placedMs) : '';
+                  return (
                   <div
                     key={o.order_id}
                     onClick={() => setSelectedOrder(o)}
@@ -1352,7 +1353,9 @@ export default function App() {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <div className="text-[11px] text-stone-500 line-clamp-1">₹{o.total} · {o.items.map((i) => `${i.quantity}x ${i.dish_name}`).join(', ')}</div>
+                    <div className="text-[11px] text-stone-500">
+                      ₹{o.total} · {itemCount} {itemCount === 1 ? 'item' : 'items'}{timeLabel ? ` · ${timeLabel}` : ''}
+                    </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <button
                         type="button"
@@ -1371,7 +1374,8 @@ export default function App() {
                       </span>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
 
