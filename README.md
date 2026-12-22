@@ -121,7 +121,7 @@ Extra bonus data is exposed as read-only MCP resources (`twiggy://preferences` a
 - [x] **M6 · Evals:** End-to-end eval scripts reporting task success, violations, tool calls, latency, and cost.
 
 ### Good to have
-- [x] **G1 · Streaming chat:** Real-time tool-call SSE trace (`tool_start`, `tool_call`, `cards`, `cart_sync`). Assistant reply text currently streams as word-by-word SSE chunks after completion (see `AUDIT_REPORT.md`).
+- [x] **G1 · Streaming chat:** Real-time upstream token streaming (`provider_sse` from OpenAI/Ollama) with a live, expandable tool-call trace.
 - [x] **G2 · Preference memory:** Remembers past orders and suggests your usuals (`GET /api/preferences/summary`, `twiggy://preferences`).
 - [x] **G3 · Live order tracking:** Real-time SSE updates pushed to the UI (`GET /api/orders/{id}/events`).
 
