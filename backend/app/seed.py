@@ -4,13 +4,22 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import SessionLocal, init_db
 from app.guardrails import evaluate_dish_safety, normalize_city_profile
-from app.models import Dish, Order, Restaurant, User
+from app.models import (
+    CartItem,
+    Dish,
+    GroupOrder,
+    Order,
+    OrderConfirmation,
+    PendingApproval,
+    Restaurant,
+    User,
+)
 from app.security import hash_password
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -49,7 +58,10 @@ DEMO_USERS = [
 ]
 
 
-def _seed_demo_orders(db: Session) -> int:
+DEMO_USERS_BY_EMAIL = {u["email"].lower(): u for u in DEMO_USERS}
+
+
+def _seed_demo_orders(db: Session, only_email: str | None = None) -> int:
     """Seed idempotent DELIVERED order history across all meal slots so G2 preferences work any time of day."""
     added = 0
     now_ist = datetime.now(IST)
@@ -62,7 +74,8 @@ def _seed_demo_orders(db: Session) -> int:
         (7, 13, 15),
         (9, 9, 30),
     ]
-    for u in DEMO_USERS:
+    target_users = [u for u in DEMO_USERS if only_email is None or u["email"].lower() == only_email.lower()]
+    for u in target_users:
         user = db.scalar(select(User).where(User.email == u["email"]))
         if not user:
             continue
@@ -236,6 +249,38 @@ def seed_database(db: Session | None = None, dataset_dir: str | Path | None = No
     finally:
         if own_session:
             db.close()
+
+
+def reset_demo_user(db: Session, user: User) -> bool:
+    """Reset a demo account back to its clean default profile, empty cart, and seeded delivered history."""
+    spec = DEMO_USERS_BY_EMAIL.get(user.email.lower())
+    if not spec:
+        return False
+
+    city, lat, lng, addr = normalize_city_profile(spec["city"])
+    user.name = spec["name"]
+    user.address = addr
+    user.city = city
+    user.lat = lat
+    user.lng = lng
+    user.diet = spec["diet"]
+    user.allergens = list(spec["allergens"])
+    user.allergens_confirmed = True
+    user.default_budget = spec["default_budget"]
+    user.cart_version = 1
+    user.address_version = 1
+
+    db.execute(delete(CartItem).where(CartItem.user_id == user.id))
+    db.execute(delete(PendingApproval).where(PendingApproval.user_id == user.id))
+    db.execute(delete(OrderConfirmation).where(OrderConfirmation.user_id == user.id))
+    db.execute(delete(Order).where(Order.user_id == user.id))
+    db.execute(delete(GroupOrder).where(GroupOrder.host_user_id == user.id))
+    db.flush()
+
+    _seed_demo_orders(db, only_email=user.email)
+    db.commit()
+    db.refresh(user)
+    return True
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ from app.schemas import (
     UserProfileOut,
 )
 from app.security import get_current_user, hash_password, issue_auth_token, verify_password
-from app.seed import seed_database
+from app.seed import reset_demo_user, seed_database
 
 
 @asynccontextmanager
@@ -154,6 +154,8 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
     user = db.scalar(select(User).where(User.email == email))
     if not user or not verify_password(payload.password, user.password_hash):
         raise GuardrailError("INVALID_CREDENTIALS", "Invalid email or password.", status_code=401)
+    # Demo accounts always start fresh from their default state on each login.
+    reset_demo_user(db, user)
     token = issue_auth_token(db, user)
     # Also set HttpOnly session cookie so browser approval pages don't require pasting raw bearer tokens.
     response.set_cookie(
