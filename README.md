@@ -5,9 +5,7 @@
 
 **Order food from any AI assistant over MCP (Model Context Protocol).**
 
-Built solo for **India AI Open · Round 2 (AI Engineer · Build)**
 
-<img src="docs/images/hero-banner.jpg" alt="Twiggy Genie Hero Banner" width="100%" />
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-twiggy--genie--pied.vercel.app-FF6B2C?style=flat-square&logo=vercel&logoColor=white)](https://twiggy-genie-pied.vercel.app)
 [![MCP Server](https://img.shields.io/badge/MCP-Streamable_HTTP_·_8_Tools-10B981?style=flat-square)](https://twiggy-genie-pied.vercel.app/mcp)
@@ -16,13 +14,15 @@ Built solo for **India AI Open · Round 2 (AI Engineer · Build)**
 [![Python](https://img.shields.io/badge/Python-3.12_·_FastAPI-3776AB?style=flat-square&logo=python&logoColor=white)](backend/README.md)
 [![React](https://img.shields.io/badge/React-Vite_·_Tailwind_v4-61DAFB?style=flat-square&logo=react&logoColor=black)](frontend)
 
+<img src="docs/images/hero-banner.jpg" alt="Twiggy Genie Hero Banner" width="100%" />
+
 [Live App](https://twiggy-genie-pied.vercel.app) · [Screenshots](#screenshots) · [Connect MCP](#connect-claude-desktop--cursor--mcp-inspector) · [Eval Results](#eval-results) · [Architecture](ARCHITECTURE.md)
 
 </div>
 
 ---
 
-Twiggy Genie lets any user say *"order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian"* in **Claude Desktop, Cursor, MCP Inspector**, or **Twiggy's own web agent**, and enforces diet, allergen, budget, and confirmation rules **in code, not just the prompt**.
+Twiggy Genie lets any user say *"order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian"* in **Claude Desktop, Cursor, MCP Inspector**, or **Twiggy's own web agent**, and enforces diet, allergen, budget, and confirmation rules **in code, not just the prompt**. Test it live here.
 
 Three decoupled services deploy atomically under **Vercel Services**:
 
