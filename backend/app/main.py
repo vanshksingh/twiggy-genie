@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import commerce, extras
+from app.oauth import router as oauth_router
 from app.config import get_settings
 from app.db import SessionLocal, get_db, init_db
 from app.guardrails import GuardrailError, normalize_allergens, normalize_city_profile
@@ -67,6 +68,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(oauth_router)
 
 
 @app.exception_handler(GuardrailError)

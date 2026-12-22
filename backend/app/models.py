@@ -250,6 +250,36 @@ class GroupMember(Base):
     group: Mapped[GroupOrder] = relationship(back_populates="members")
 
 
+class OAuthClient(Base):
+    """Dynamically registered OAuth 2.1 public client for MCP connectors (RFC 7591)."""
+
+    __tablename__ = "oauth_clients"
+
+    client_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    client_name: Mapped[str] = mapped_column(String(160), nullable=False, default="MCP Client")
+    redirect_uris: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class OAuthCode(Base):
+    """Single-use, short-lived OAuth 2.1 authorization code bound to PKCE S256."""
+
+    __tablename__ = "oauth_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(
+        ForeignKey("oauth_clients.client_id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    redirect_uri: Mapped[str] = mapped_column(String(500), nullable=False)
+    code_challenge: Mapped[str] = mapped_column(String(128), nullable=False)
+    code_challenge_method: Mapped[str] = mapped_column(String(16), nullable=False, default="S256")
+    scope: Mapped[str] = mapped_column(String(120), nullable=False, default="mcp:tools")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 class GroupOrderItem(Base):
     __tablename__ = "group_order_items"
 

@@ -37,6 +37,8 @@
   "rewrites": [
     { "source": "/api/genie/(.*)", "destination": { "service": "genie" } },
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/.well-known/(.*)", "destination": { "service": "backend" } },
+    { "source": "/oauth/(.*)", "destination": { "service": "backend" } },
     { "source": "/mcp", "destination": { "service": "backend" } },
     { "source": "/mcp/(.*)", "destination": { "service": "backend" } },
     { "source": "/approve/(.*)", "destination": { "service": "backend" } },

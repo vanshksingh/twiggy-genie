@@ -352,10 +352,17 @@ class MCPBearerAuthMiddleware:
             user_id = user.id if user else None
 
         if not user_id:
+            cfg_base = (get_settings().public_base_url or "").strip().rstrip("/")
+            if cfg_base and "localhost" not in cfg_base and "127.0.0.1" not in cfg_base:
+                base = cfg_base
+            else:
+                proto = headers.get("x-forwarded-proto") or scope.get("scheme") or "http"
+                host = headers.get("x-forwarded-host") or headers.get("host") or "localhost:8000"
+                base = f"{proto}://{host}".rstrip("/")
             response = JSONResponse(
                 status_code=401,
                 content={"error": "UNAUTHORIZED", "message": "Invalid or missing bearer token for /mcp."},
-                headers={"WWW-Authenticate": "Bearer"},
+                headers={"WWW-Authenticate": f'Bearer resource_metadata="{base}/.well-known/oauth-protected-resource"'},
             )
             await response(scope, receive, send)
             return
