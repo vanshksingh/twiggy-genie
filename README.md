@@ -1,12 +1,13 @@
 <div align="center">
 
-<img src="docs/images/hero-banner.jpg" alt="Twiggy Genie Hero Banner" width="100%" />
 
 # Twiggy Genie
 
 **Order food from any AI assistant over MCP (Model Context Protocol).**
 
 Built solo for **India AI Open · Round 2 (AI Engineer · Build)**
+
+<img src="docs/images/hero-banner.jpg" alt="Twiggy Genie Hero Banner" width="100%" />
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-twiggy--genie--pied.vercel.app-FF6B2C?style=flat-square&logo=vercel&logoColor=white)](https://twiggy-genie-pied.vercel.app)
 [![MCP Server](https://img.shields.io/badge/MCP-Streamable_HTTP_·_8_Tools-10B981?style=flat-square)](https://twiggy-genie-pied.vercel.app/mcp)
