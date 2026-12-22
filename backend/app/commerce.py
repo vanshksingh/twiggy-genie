@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -178,10 +179,15 @@ _FUZZY_THRESHOLD = 78.0
 
 
 def _match_score(query: str, target: str) -> float:
-    """Fast exact-substring + RapidFuzz similarity score (0..100)."""
+    """Fast exact-substring + RapidFuzz similarity score (0..100) with exact trailing-number matching."""
     q = (query or "").strip().lower()
     t = (target or "").strip().lower()
     if not q or not t:
+        return 0.0
+    # Prevent "Dosa Junction 7" from matching "Dosa Junction 97".
+    q_num = re.search(r"\b(\d+)\s*$", q)
+    t_num = re.search(r"\b(\d+)\s*$", t)
+    if q_num and t_num and q_num.group(1) != t_num.group(1):
         return 0.0
     if q in t:
         return 100.0
@@ -243,11 +249,20 @@ def search_restaurants(
     if open_only:
         stmt = stmt.where(Restaurant.is_open.is_(True))
 
-    # Clamp spice bounds to valid 0..5 range so callers passing e.g. max_spice=10 behave sensibly.
+    # Strict validation for spice bounds and limit (never silently clamp invalid caller input).
+    if limit < 1:
+        raise GuardrailError("INVALID_LIMIT", "limit must be between 1 and 50.", status_code=400)
+    effective_limit = min(int(limit), 50)
     if min_spice is not None:
-        min_spice = max(0, min(5, int(min_spice)))
+        min_spice = int(min_spice)
+        if min_spice < 0 or min_spice > 5:
+            raise GuardrailError("INVALID_SPICE_RANGE", "min_spice must be between 0 and 5.", status_code=400)
     if max_spice is not None:
-        max_spice = max(0, min(5, int(max_spice)))
+        max_spice = int(max_spice)
+        if max_spice < 0 or max_spice > 5:
+            raise GuardrailError("INVALID_SPICE_RANGE", "max_spice must be between 0 and 5.", status_code=400)
+    if min_spice is not None and max_spice is not None and min_spice > max_spice:
+        raise GuardrailError("INVALID_SPICE_RANGE", "min_spice cannot be greater than max_spice.", status_code=400)
     if max_price is not None and max_price < 0:
         raise GuardrailError("INVALID_PRICE", "max_price must be 0 or greater.", status_code=400)
 
@@ -301,7 +316,7 @@ def search_restaurants(
         scored_results.sort(key=lambda pair: (not pair[1].is_open, -pair[1].rating, pair[1].eta_minutes))
 
     results = [out for _, out in scored_results]
-    trimmed = results[: max(1, min(limit, 50))]
+    trimmed = results[:effective_limit]
 
     return SearchRestaurantsOut(
         restaurants=trimmed,
@@ -321,7 +336,7 @@ def search_restaurants(
             "exclude_allergens": sorted(excl) if excl else None,
             "min_spice": min_spice,
             "max_spice": max_spice,
-            "limit": limit,
+            "limit": effective_limit,
         },
     )
 
@@ -345,6 +360,32 @@ def get_menu(
     if not rest:
         raise GuardrailError("RESTAURANT_NOT_FOUND", f"Restaurant '{rid}' not found.", status_code=404)
 
+    norm_veg_type: str | None = None
+    if veg_type is not None and veg_type.strip():
+        raw_vt = veg_type.strip().lower()
+        if raw_vt not in {"veg", "egg", "eggetarian", "nonveg", "jain"}:
+            raise GuardrailError(
+                "INVALID_VEG_TYPE",
+                f"Invalid veg_type '{veg_type}'. Allowed values: veg, jain, egg, nonveg.",
+                status_code=400,
+            )
+        if raw_vt == "eggetarian":
+            norm_veg_type = "egg"
+        elif raw_vt == "jain":
+            norm_veg_type = "veg"
+            jain_only = True
+        else:
+            norm_veg_type = raw_vt
+
+    if min_spice is not None and (min_spice < 0 or min_spice > 5):
+        raise GuardrailError("INVALID_SPICE_RANGE", "min_spice must be between 0 and 5.", status_code=400)
+    if max_spice is not None and (max_spice < 0 or max_spice > 5):
+        raise GuardrailError("INVALID_SPICE_RANGE", "max_spice must be between 0 and 5.", status_code=400)
+    if min_spice is not None and max_spice is not None and min_spice > max_spice:
+        raise GuardrailError("INVALID_SPICE_RANGE", "min_spice cannot be greater than max_spice.", status_code=400)
+    if max_price is not None and max_price < 0:
+        raise GuardrailError("INVALID_PRICE", "max_price must be 0 or greater.", status_code=400)
+
     dishes = db.scalars(select(Dish).where(Dish.restaurant_id == rest.id).order_by(Dish.id)).all()
     all_preps = [d.prep_minutes for d in dishes] or [15]
     rest_out = _build_restaurant_out(rest, user, min_prep=min(all_preps), dishes=list(dishes))
@@ -354,7 +395,7 @@ def get_menu(
     for d in dishes:
         if query and _match_score(query, d.name) < _FUZZY_THRESHOLD:
             continue
-        if veg_type and d.veg_type.lower() != veg_type.strip().lower():
+        if norm_veg_type and d.veg_type.lower() != norm_veg_type:
             continue
         if jain_only and not (d.veg_type == "veg" and d.jain_friendly):
             continue
@@ -588,10 +629,20 @@ def preview_order(db: Session, user: User, delivery_address: str | None = None) 
     settings = get_settings()
     ttl = settings.confirmation_ttl_seconds
     expires_at = utcnow() + timedelta(seconds=ttl)
-    # Delivery address defaults to user's saved profile address, never overridden by restaurant data.
+    # Delivery address must match the user's saved profile address (no silent override via preview_order).
     if delivery_address is not None and len(delivery_address) > 500:
         raise GuardrailError("INVALID_ADDRESS", "Delivery address must be 500 characters or fewer.", status_code=400)
-    address = (delivery_address or user.address).strip()
+    if delivery_address is not None and delivery_address.strip():
+        candidate = delivery_address.strip()
+        if candidate.lower() != (user.address or "").strip().lower():
+            raise GuardrailError(
+                "ADDRESS_CHANGE_REQUIRED",
+                "Delivery address differs from your saved profile address. Update your saved address explicitly via PATCH /api/profile before previewing.",
+                status_code=400,
+            )
+        address = candidate
+    else:
+        address = (user.address or "").strip()
     high_value = requires_high_value_reconfirm(cart.total)
     approval_required = high_value or (settings.approval_mode == "always")
     total_paise = cart.total * 100
