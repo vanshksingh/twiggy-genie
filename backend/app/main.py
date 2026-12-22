@@ -704,8 +704,15 @@ def allergen_onboarding_page():
   <script>
     function showBanner(kind, text) {
       const b = document.getElementById('banner');
+      b.style.display = 'block';
       b.className = 'banner ' + kind;
       b.textContent = text;
+    }
+    function hideBanner() {
+      const b = document.getElementById('banner');
+      b.style.display = 'none';
+      b.className = 'banner';
+      b.textContent = '';
     }
     function applyUser(u) {
       document.getElementById('loginBox').style.display = 'none';
@@ -731,7 +738,7 @@ def allergen_onboarding_page():
       document.getElementById('loginBox').style.display = 'block';
       document.getElementById('formBox').style.display = 'none';
       document.getElementById('sessionBar').style.display = 'none';
-      document.getElementById('banner').style.display = 'none';
+      hideBanner();
     }
     async function signIn() {
       const email = document.getElementById('email').value.trim();
@@ -834,6 +841,12 @@ def approval_page(approval_id: str):
     .banner.err {{ display:block; background:#450a0a; border:1px solid #dc2626; color:#fecaca; }}
     .banner.warn {{ display:block; background:#451a03; border:1px solid #d97706; color:#fde68a; }}
     .banner.info {{ display:block; background:#0f172a; border:1px solid #475569; color:#cbd5e1; }}
+    .stateBox {{ display:none; border-radius:12px; padding:.9rem 1rem; text-align:center; margin-top:.75rem; font-weight:600; font-size:.95rem; line-height:1.4; }}
+    .stateBox small {{ display:block; font-weight:400; font-size:.82rem; margin-top:.25rem; opacity:.9; }}
+    .stateBox.ok {{ display:block; background:#052e16; border:1px solid #16a34a; color:#bbf7d0; }}
+    .stateBox.err {{ display:block; background:#450a0a; border:1px solid #dc2626; color:#fecaca; }}
+    .stateBox.warn {{ display:block; background:#451a03; border:1px solid #d97706; color:#fde68a; }}
+    .stateBox.info {{ display:block; background:#0f172a; border:1px solid #475569; color:#cbd5e1; }}
   </style>
 </head>
 <body>
@@ -861,14 +874,42 @@ def approval_page(approval_id: str):
       <button class="danger" id="btnReject" type="button" onclick="decide('reject')">Reject</button>
     </div>
 
+    <div id="stateBox" class="stateBox"></div>
     <div id="banner" class="banner info">Checking your Twiggy session...</div>
   </div>
   <script>
     const ID = "{safe_id}";
     function showBanner(kind, text) {{
       const b = document.getElementById('banner');
+      b.style.display = 'block';
       b.className = 'banner ' + kind;
       b.textContent = text;
+    }}
+    function hideBanner() {{
+      const b = document.getElementById('banner');
+      b.style.display = 'none';
+      b.className = 'banner';
+      b.textContent = '';
+    }}
+    function showStateBox(kind, title, subtitle) {{
+      const s = document.getElementById('stateBox');
+      s.style.display = 'block';
+      s.className = 'stateBox ' + kind;
+      s.textContent = '';
+      const t = document.createElement('div');
+      t.textContent = title;
+      s.appendChild(t);
+      if (subtitle) {{
+        const sm = document.createElement('small');
+        sm.textContent = subtitle;
+        s.appendChild(sm);
+      }}
+    }}
+    function hideStateBox() {{
+      const s = document.getElementById('stateBox');
+      s.style.display = 'none';
+      s.className = 'stateBox';
+      s.textContent = '';
     }}
     function renderSummary(data) {{
       const box = document.getElementById('summary');
@@ -882,9 +923,10 @@ def approval_page(approval_id: str):
         const row = document.createElement('div');
         row.className = 'row';
         const left = document.createElement('span');
-        left.textContent = (it.quantity || 1) + 'x ' + (it.name || it.dish_id);
+        left.textContent = (it.quantity || 1) + 'x ' + (it.dish_name || it.name || it.dish_id);
         const right = document.createElement('span');
-        right.textContent = '₹' + (it.line_total != null ? it.line_total : (it.price || 0) * (it.quantity || 1));
+        const line = it.line_total != null ? it.line_total : ((it.unit_price != null ? it.unit_price : it.price || 0) * (it.quantity || 1));
+        right.textContent = '₹' + line;
         row.appendChild(left); row.appendChild(right);
         box.appendChild(row);
       }});
@@ -902,16 +944,33 @@ def approval_page(approval_id: str):
       }}
       box.style.display = 'block';
     }}
-    function friendlyStatus(status) {{
-      if (status === 'APPROVED') return ['ok', 'Order approved! Return to your chat or MCP client to complete placement.'];
-      if (status === 'CONSUMED') return ['info', 'This approval has already been used to place the order.'];
-      if (status === 'REJECTED') return ['err', 'This approval request was rejected.'];
-      if (status === 'EXPIRED') return ['warn', 'This approval link has expired. Preview the order again in your chat.'];
-      return ['warn', 'Waiting for your explicit approval.'];
+    function applyStatusUI(status) {{
+      if (status === 'APPROVED') {{
+        document.getElementById('actions').style.display = 'none';
+        hideBanner();
+        showStateBox('ok', 'Order Approved!', 'Return to your chat or MCP client to complete placing this order.');
+      }} else if (status === 'CONSUMED') {{
+        document.getElementById('actions').style.display = 'none';
+        hideBanner();
+        showStateBox('info', 'Order Already Placed', 'This approval has already been used.');
+      }} else if (status === 'REJECTED') {{
+        document.getElementById('actions').style.display = 'none';
+        hideBanner();
+        showStateBox('err', 'Order Rejected', 'No order was placed. You can close this tab or start again in chat.');
+      }} else if (status === 'EXPIRED') {{
+        document.getElementById('actions').style.display = 'none';
+        hideBanner();
+        showStateBox('warn', 'Approval Expired', 'This approval link has expired. Please preview your order again to retry.');
+      }} else {{
+        hideStateBox();
+        document.getElementById('actions').style.display = 'flex';
+        showBanner('warn', 'Waiting for your explicit approval.');
+      }}
     }}
     async function initSession() {{
       document.getElementById('summary').style.display = 'none';
       document.getElementById('actions').style.display = 'none';
+      hideStateBox();
       try {{
         const r = await fetch('/api/auth/me', {{ credentials: 'include' }});
         if (r.ok) {{
@@ -925,7 +984,7 @@ def approval_page(approval_id: str):
       }} catch (_) {{}}
       document.getElementById('loginBox').style.display = 'block';
       document.getElementById('sessionBar').style.display = 'none';
-      document.getElementById('banner').style.display = 'none';
+      hideBanner();
     }}
     async function signInAndLoad() {{
       const email = document.getElementById('email').value.trim();
@@ -980,9 +1039,7 @@ def approval_page(approval_id: str):
           return;
         }}
         renderSummary(data);
-        const [kind, text] = friendlyStatus(data.status);
-        showBanner(kind, text);
-        document.getElementById('actions').style.display = data.status === 'PENDING' ? 'flex' : 'none';
+        applyStatusUI(data.status);
       }} catch (_) {{
         showBanner('err', 'Network error while loading approval details.');
       }}
@@ -999,13 +1056,20 @@ def approval_page(approval_id: str):
         }});
         const data = await r.json().catch(() => ({{}}));
         if (!r.ok) {{
-          showBanner('err', data.message || data.detail || 'Action failed. Please refresh and try again.');
+          hideStateBox();
+          if (r.status === 400 && data.error === 'APPROVAL_EXPIRED') {{
+            applyStatusUI('EXPIRED');
+          }} else if (r.status === 409 && data.error === 'APPROVAL_ALREADY_USED') {{
+            applyStatusUI('CONSUMED');
+          }} else if (r.status === 409 && data.error === 'APPROVAL_REJECTED') {{
+            applyStatusUI('REJECTED');
+          }} else {{
+            showBanner('err', data.message || data.detail || 'Action failed. Please refresh and try again.');
+          }}
           return;
         }}
         renderSummary(data);
-        const [kind, text] = friendlyStatus(data.status);
-        showBanner(kind, text);
-        document.getElementById('actions').style.display = 'none';
+        applyStatusUI(data.status);
       }} catch (_) {{
         showBanner('err', 'Network error while submitting your decision.');
       }} finally {{

@@ -101,6 +101,10 @@ def test_approval_page_cookie_auto_signin_and_demo_preserve_session(sc: TestClie
         assert "preserve_session: true" in page.text
         assert "initSession" in page.text
         assert "<pre" not in page.text
+    approve_html = sc.get(f"/approve/{apr_id}").text
+    assert "it.dish_name" in approve_html
+    assert "Order Approved!" in approve_html
+    assert "Approval Expired" in approve_html
 
     # 5. Logout clears session cookie
     r_out = sc.post("/api/auth/logout")
