@@ -454,7 +454,7 @@ async def _chat_llm(
     usage_acc: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     settings = get_settings()
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(timeout=45.0) as client:
         if settings.llm_provider == "ollama":
             payload: dict[str, Any] = {
                 "model": settings.llm_model,
@@ -490,7 +490,16 @@ async def _chat_llm(
             payload["reasoning_effort"] = "none"
         if tools:
             payload["tools"] = tools
-        r = await client.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions", json=payload, headers=headers)
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                r = await client.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions", json=payload, headers=headers)
+                break
+            except (httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectTimeout, httpx.ConnectError) as exc:
+                last_exc = exc
+                if attempt < 2:
+                    continue
+                raise RuntimeError(f"{type(exc).__name__}: {exc}") from exc
         if r.status_code >= 400:
             raise RuntimeError(f"HTTP {r.status_code}: {r.text[:400]}")
         data = r.json()
@@ -658,6 +667,7 @@ async def run_genie_chat_stream(
             break
 
         messages.append(assistant_msg)
+        deferred_system_notes: list[dict[str, str]] = []
 
         for tc in calls:
             fn = tc.get("function", {})
@@ -963,7 +973,7 @@ async def run_genie_chat_stream(
                 if fb_safe:
                     alt_lines = ", ".join(f"{d['name']} (Rs.{d['price']})" for d in fb_safe[:6])
                     missing_desc = f"'{args['query']}'" if args.get("query") else "Exact matches for those filters"
-                    messages.append(
+                    deferred_system_notes.append(
                         {
                             "role": "system",
                             "content": (
@@ -974,6 +984,10 @@ async def run_genie_chat_stream(
                             ),
                         }
                     )
+
+        # Append fallback system notes AFTER all tool responses so OpenAI tool_call_id pairing stays valid.
+        if deferred_system_notes and not stop_turn_reply:
+            messages.extend(deferred_system_notes)
 
         if stop_turn_reply:
             break
