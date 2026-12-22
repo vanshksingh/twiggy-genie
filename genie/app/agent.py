@@ -443,6 +443,11 @@ def _build_system_prompt(
     )
 
 
+def _is_reasoning_model(model: str) -> bool:
+    m = (model or "").strip().lower()
+    return any(tok in m for tok in ("luna", "gpt-5", "gpt-6", "o1", "o3", "o4"))
+
+
 async def _chat_llm(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]],
@@ -466,11 +471,20 @@ async def _chat_llm(
         headers = {"Content-Type": "application/json"}
         if settings.llm_api_key:
             headers["Authorization"] = f"Bearer {settings.llm_api_key}"
-        payload = {"model": settings.llm_model, "messages": messages, "temperature": 0.1}
+        payload = {"model": settings.llm_model, "messages": messages}
+        reasoning_model = _is_reasoning_model(settings.llm_model)
+        if not reasoning_model:
+            payload["temperature"] = 0.1
+        if settings.llm_reasoning_effort:
+            payload["reasoning_effort"] = settings.llm_reasoning_effort
+        elif reasoning_model and tools:
+            # gpt-6-luna / gpt-5.6-luna require reasoning_effort="none" with Chat Completions function tools.
+            payload["reasoning_effort"] = "none"
         if tools:
             payload["tools"] = tools
         r = await client.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions", json=payload, headers=headers)
-        r.raise_for_status()
+        if r.status_code >= 400:
+            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:400]}")
         return r.json()["choices"][0]["message"]
 
 
