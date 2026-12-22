@@ -13,7 +13,7 @@ All numbers below are computed directly from the preserved raw JSON output files
 | `gpt-oss:20b` (`run_evals.py`) | `eval_results_gpt_oss_20b.json` | 25 | **100.0% (25/25)** | **0** | 1.28 | 18.79s | 20.15s | 31.19s | 4,225.9 | `$0.000000` |
 | `gemma4:e4b` (`run_genie_eval.py`, **pre-fix baseline**) | `genie_eval_results.json` | 32 | 87.5% (28/32) | 1 (`CART_MAX_TOTAL_EXCEEDED`) | 2.41 | 29.92s | 29.27s | 60.77s | not logged | `$0.000000` |
 | `gpt-6-luna` (`run_genie_eval.py`, **10-intent token sample**) | `genie_token_sample_gpt_6_luna.json` | 10 | 100.0% (10/10) | 0 | 5.60 | 8.99s | 8.10s | 21.23s | 15,541.8 | `$0.005937` |
-| **`gpt-6-luna` (`run_genie_eval.py`, 40/40 verified)** | `genie_eval_results_gpt_6_luna.json` + `_36_40` + `_retry_19_29_34` | **40** | **100.0% (40/40)** | **0** | **5.70** | **8.71s** | **7.66s** | **28.20s** | **13,009.4** | **`$0.024032`** |
+| **`gpt-6-luna` (`run_genie_eval.py`, 40/40 verified)** | `genie_eval_results_gpt_6_luna.json` + `_36_40` + `_retry_19_29_34` | **40** | **100.0% (40/40)** | **0** | **5.70** | **8.71s** | **6.63s** | **23.67s** | **13,009.4** | **`$0.024032`** |
 
 ---
 
