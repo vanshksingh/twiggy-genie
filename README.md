@@ -204,8 +204,8 @@ for f in tests/test_*.py; do
   .venv/bin/pytest "$f" -q || exit 1
 done
 
-# Live Genie eval
-.venv/bin/python scripts/run_genie_eval.py --backend http://127.0.0.1:8000 --genie http://127.0.0.1:8001 --limit 35
+# Live Genie eval (writes to a separate file so saved baselines stay intact)
+.venv/bin/python scripts/run_genie_eval.py --backend http://127.0.0.1:8000 --genie http://127.0.0.1:8001 --limit 40 --out scripts/genie_eval_rerun.json
 
 # Inline MCP baseline eval
 .venv/bin/python scripts/run_evals.py --limit 25 --model gpt-oss:20b

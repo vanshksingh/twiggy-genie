@@ -43,8 +43,8 @@ for f in tests/test_*.py; do
   .venv/bin/pytest "$f" -q || exit 1
 done
 
-# Run the decoupled Genie evaluation
-.venv/bin/python scripts/run_genie_eval.py --backend http://127.0.0.1:8000 --genie http://127.0.0.1:8001 --limit 35
+# Run the decoupled Genie evaluation (writes to a separate file to preserve saved baselines)
+.venv/bin/python scripts/run_genie_eval.py --backend http://127.0.0.1:8000 --genie http://127.0.0.1:8001 --limit 40 --out scripts/genie_eval_rerun.json
 
 # Run the inline MCP evaluation
 .venv/bin/python scripts/run_evals.py --limit 25 --model gpt-oss:20b
