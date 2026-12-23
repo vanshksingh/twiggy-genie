@@ -63,12 +63,17 @@ _limiter = SlidingWindowLimiter()
 
 
 def get_client_ip(request: Request) -> str:
-    xff = request.headers.get("x-forwarded-for")
-    if xff:
-        return xff.split(",")[0].strip()[:64] or "unknown"
-    xri = request.headers.get("x-real-ip")
-    if xri:
-        return xri.strip()[:64] or "unknown"
+    if os.getenv("VERCEL"):
+        xvff = request.headers.get("x-vercel-forwarded-for")
+        if xvff:
+            return xvff.split(",")[0].strip()[:64] or "unknown"
+    if os.getenv("VERCEL") or os.getenv("TRUST_PROXY") == "1":
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            return xff.split(",")[0].strip()[:64] or "unknown"
+        xri = request.headers.get("x-real-ip")
+        if xri:
+            return xri.strip()[:64] or "unknown"
     return (request.client.host if request.client else "unknown")[:64]
 
 
