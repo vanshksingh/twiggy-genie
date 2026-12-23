@@ -917,8 +917,17 @@ export default function App() {
     setSidebarOpen(false);
   };
 
-  if (!token || !user) {
+  if (!token) {
     return <AuthModal onAuthenticated={handleAuth} />;
+  }
+
+  if (!user) {
+    return (
+      <div className="h-dvh w-full flex flex-col items-center justify-center gap-3 bg-stone-50 text-stone-600">
+        <Loader2 className="h-6 w-6 text-orange-500 animate-spin" />
+        <p className="text-xs font-semibold tracking-wide text-stone-500">Loading Twiggy Genie...</p>
+      </div>
+    );
   }
 
   const dietKey = HINGLISH_PROMPTS[user.diet] ? user.diet : 'veg';
