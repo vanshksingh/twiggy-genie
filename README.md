@@ -6,7 +6,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-twiggy--genie--pied.vercel.app-FF6B2C?style=flat-square&logo=vercel&logoColor=white)](https://twiggy-genie-pied.vercel.app)
 [![MCP Server](https://img.shields.io/badge/MCP-Streamable_HTTP_·_OAuth_2.1_·_8_Tools-10B981?style=flat-square)](https://twiggy-genie-pied.vercel.app/mcp)
-[![Tests](https://img.shields.io/badge/Tests-47%2F47_Passing-10B981?style=flat-square)](#run-tests-and-evals)
+[![Tests](https://img.shields.io/badge/Tests-48%2F48_Passing-10B981?style=flat-square)](#run-tests-and-evals)
 [![Evals](https://img.shields.io/badge/Evals-40%2F40_·_0_Violations-10B981?style=flat-square)](#eval-results)
 [![Python](https://img.shields.io/badge/Python-3.12_·_FastAPI-3776AB?style=flat-square&logo=python&logoColor=white)](backend/README.md)
 [![React](https://img.shields.io/badge/React-Vite_·_Tailwind_v4-61DAFB?style=flat-square&logo=react&logoColor=black)](frontend)
@@ -137,7 +137,7 @@ Then add the server to your MCP client config (for local dev, use `http://127.0.
 - [x] **S1 · OAuth 2.1 + PKCE:** Full standard OAuth flow with automatic client registration and consent screen so ChatGPT and other OAuth clients connect directly to `/mcp`.
 - [x] **S2 · Prompt-injection sanitizer:** Cleans malicious restaurant and dish descriptions during data loading, keeping original and sanitized text separate and failing closed if anything looks unsafe.
 - [x] **S3 · Human approval & onboarding pages:** Dedicated web pages for high-value order approval and allergy confirmation, complete with cookie auto sign-in, real dish names, and clear Approved, Expired, Rejected, and Already Placed states.
-- [x] **S4 · Abuse protection & security hardening:** Verifies every user token before making paid AI calls, adds per-IP rate limits with clear `Retry-After` responses, sends standard security headers, and never leaks raw upstream error details.
+- [x] **S4 · Abuse protection & security hardening:** Verifies every user token before making paid AI calls, adds per-IP and per-token (SHA-256 hashed) rate limits with clear `Retry-After` responses, sends standard security headers, and never leaks raw upstream error details.
 - [x] **S5 · Grounded agent checks:** Tracks valid IDs across turns, stops hallucinated order-placed claims, caps redundant menu loops, and protects parallel tool calls from formatting errors.
 - [x] **S6 · Read-only MCP resources & contract check:** Exposes preference memory (`twiggy://preferences`) and suggestions (`twiggy://suggestions`) as read-only MCP resources so the tool list stays at exactly 8, plus a contract summary at `GET /api/meta`.
 
@@ -198,7 +198,7 @@ npm run dev -- --host 127.0.0.1 --port 5173
 ### Run Tests and Evals
 
 ```bash
-# Backend tests (47 / 47 across 10 suites)
+# Backend tests (48 / 48 across 10 suites)
 cd backend
 for f in tests/test_*.py; do
   .venv/bin/pytest "$f" -q || exit 1

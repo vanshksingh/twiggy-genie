@@ -111,3 +111,25 @@ def test_approval_page_cookie_auto_signin_and_demo_preserve_session(sc: TestClie
     assert r_out.status_code == 200
     assert sc.get("/api/auth/me").status_code == 401
 
+
+def test_mcp_per_token_rate_limit_blocks_rotating_ips(sc: TestClient):
+    """Rotating X-Forwarded-For IPs with the same bearer token still hits the per-token 429 limit."""
+    token = "rate-limit-test-token-same-bearer-xyz"
+    last = None
+    for i in range(121):
+        last = sc.post(
+            "/mcp",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "X-Forwarded-For": f"198.51.100.{i + 1}",
+            },
+            json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+        )
+    assert last is not None
+    assert last.status_code == 429
+    assert last.json()["error"] == "RATE_LIMIT_EXCEEDED"
+    assert last.json()["scope"] == "token"
+    assert last.headers.get("x-ratelimit-scope") == "token"
+    assert last.headers.get("x-ratelimit-limit") == "120"
+    assert int(last.headers.get("retry-after", "0")) >= 1
+
