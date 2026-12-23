@@ -147,3 +147,55 @@ def test_withheld_and_failed_records_never_expose_raw_description(client: TestCl
             rec = db.get(RestaurantDescription, "R007")
             rec.sanitization_status = orig_status
             db.commit()
+
+
+def test_openai_sanitizer_config_and_hourly_budget_cap(monkeypatch: pytest.MonkeyPatch):
+    from unittest.mock import MagicMock
+    from app.sanitization import classifier
+    from app.sanitization.pipeline import sanitize_description
+
+    classifier._reset_rate_limit_for_tests()
+    monkeypatch.setenv("SANITIZER_PROVIDER", "openai")
+    monkeypatch.setenv("SANITIZER_MODEL", "gpt-6-luna")
+    monkeypatch.setenv("SANITIZER_API_KEY", "sk-test-dummy-key")
+    monkeypatch.setenv("SANITIZER_MAX_CALLS_PER_HOUR", "1")
+
+    captured: dict = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        resp = MagicMock()
+        resp.raise_for_status.return_value = None
+        resp.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": (
+                            '{"classification":"clean","risk":"low","action":"keep",'
+                            '"retained_segments":["Fresh dosas daily."],'
+                            '"removed_segments":[],"reason":"Clean"}'
+                        )
+                    }
+                }
+            ]
+        }
+        return resp
+
+    monkeypatch.setattr(classifier.httpx, "post", fake_post)
+
+    # First call succeeds via OpenAI chat completions with reasoning_effort="none"
+    res1 = sanitize_description("Fresh dosas daily.", use_llm=True)
+    assert res1.sanitization_status == "clean"
+    assert res1.model_name == "gpt-6-luna"
+    assert captured["url"] == "https://api.openai.com/v1/chat/completions"
+    assert captured["json"]["reasoning_effort"] == "none"
+    assert "temperature" not in captured["json"]
+
+    # Second call within the same hour hits SANITIZER_MAX_CALLS_PER_HOUR=1 and fails closed safely
+    res2 = sanitize_description("Fresh idli daily.", use_llm=True)
+    assert res2.sanitization_status == "failed"
+    assert res2.sanitized_description is None
+    assert "hourly cap" in res2.sanitization_reason.lower()
+    classifier._reset_rate_limit_for_tests()
