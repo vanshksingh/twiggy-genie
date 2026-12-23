@@ -110,6 +110,7 @@ export function useRealtimeVoiceCall({
   const timerRef = useRef<number | null>(null);
   const pendingCallsRef = useRef<Set<string>>(new Set());
   const remoteHangupTimerRef = useRef<number | null>(null);
+  const pendingRemoteHangupRef = useRef(false);
   const currentReplyTextRef = useRef('');
   const lastUserTranscriptRef = useRef('');
 
@@ -142,6 +143,7 @@ export function useRealtimeVoiceCall({
       window.clearTimeout(remoteHangupTimerRef.current);
       remoteHangupTimerRef.current = null;
     }
+    pendingRemoteHangupRef.current = false;
     currentReplyTextRef.current = '';
     if (dcRef.current) {
       try {
@@ -250,6 +252,23 @@ export function useRealtimeVoiceCall({
       }
 
       if (type === 'output_audio_buffer.stopped' || type === 'output_audio_buffer.cleared') {
+        if (pendingRemoteHangupRef.current && isOpenRef.current) {
+          pendingRemoteHangupRef.current = false;
+          if (remoteHangupTimerRef.current !== null) {
+            window.clearTimeout(remoteHangupTimerRef.current);
+          }
+          remoteHangupTimerRef.current = window.setTimeout(() => {
+            remoteHangupTimerRef.current = null;
+            if (isOpenRef.current) {
+              if (cbRefs.current.onRemoteEndCall) {
+                cbRefs.current.onRemoteEndCall();
+              } else {
+                cleanup();
+              }
+            }
+          }, 600);
+          return;
+        }
         if (isOpenRef.current && pendingCallsRef.current.size === 0) {
           setPhaseSync(mutedRef.current ? 'muted' : 'listening');
         }
@@ -306,7 +325,7 @@ export function useRealtimeVoiceCall({
         const callId = String(ev.call_id || '').trim();
         if (!toolName || !callId) return;
 
-        // Client-side control tool: let Genie hang up gracefully after saying goodbye.
+        // Client-side control tool: let Genie hang up gracefully after its spoken note finishes playing.
         if (toolName === 'end_voice_call') {
           sendEvent({
             type: 'conversation.item.create',
@@ -316,9 +335,11 @@ export function useRealtimeVoiceCall({
               output: JSON.stringify({ ok: true, status: 'ending_call' }),
             },
           });
+          pendingRemoteHangupRef.current = true;
           if (remoteHangupTimerRef.current === null) {
             remoteHangupTimerRef.current = window.setTimeout(() => {
               remoteHangupTimerRef.current = null;
+              pendingRemoteHangupRef.current = false;
               if (isOpenRef.current) {
                 if (cbRefs.current.onRemoteEndCall) {
                   cbRefs.current.onRemoteEndCall();
@@ -326,7 +347,7 @@ export function useRealtimeVoiceCall({
                   cleanup();
                 }
               }
-            }, 1800);
+            }, 6500);
           }
           return;
         }
