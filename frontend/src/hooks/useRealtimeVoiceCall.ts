@@ -630,6 +630,15 @@ export function useRealtimeVoiceCall({
     }
   }, [sendEvent, setPhaseSync]);
 
+  // Tear down any active WebRTC voice call immediately when signing out or switching accounts.
+  const prevTokenRef = useRef<string | null>(token);
+  useEffect(() => {
+    if (prevTokenRef.current !== token && isOpenRef.current) {
+      cleanup();
+    }
+    prevTokenRef.current = token;
+  }, [token, cleanup]);
+
   useEffect(() => {
     return () => {
       cleanup();

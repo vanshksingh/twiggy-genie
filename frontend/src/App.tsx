@@ -471,6 +471,11 @@ export default function App() {
       const msg = err instanceof Error ? err.message : '';
       // Only invalidate the session on explicit auth failures (401/403), never on transient network errors.
       if (/\b(401|403|unauthorized|expired|invalid token)\b/i.test(msg)) {
+        if (voiceCall.isOpen) voiceCall.endCall();
+        voice.cancelListening();
+        voice.stopSpeaking();
+        voiceBotIdRef.current = null;
+        voiceThreadIdRef.current = null;
         localStorage.removeItem('twiggy_token');
         setToken(null);
         setUser(null);
@@ -605,12 +610,20 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (voiceCall.isOpen) {
+      voiceCall.endCall();
+    }
+    voice.cancelListening();
+    voice.stopSpeaking();
+    voiceBotIdRef.current = null;
+    voiceThreadIdRef.current = null;
     localStorage.removeItem('twiggy_token');
     setToken(null);
     setUser(null);
     setCart(null);
     setPreview(null);
     setOrders([]);
+    setPendingApprovals([]);
     setShowSettings(false);
   };
 
@@ -1023,17 +1036,14 @@ export default function App() {
         onSubmit={(e) => {
           e.preventDefault();
           if (isVoiceCallOpen) {
-            handleEndVoiceCall();
             return;
           }
           if (isListening) {
             voice.finishListening();
             return;
           }
-          if (hasText) {
+          if (hasText && !sending) {
             sendMessage();
-          } else if (!sending && !isTranscribing) {
-            handleStartVoiceCall();
           }
         }}
         className={`w-full flex items-center gap-2 rounded-2xl border-[1.5px] bg-white/95 backdrop-blur-md p-2 pl-4 shadow-lg shadow-stone-900/5 transition-all duration-200 ${
@@ -1112,7 +1122,8 @@ export default function App() {
               {voiceCall.muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
             </button>
             <button
-              type="submit"
+              type="button"
+              onClick={handleEndVoiceCall}
               className="inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-extrabold transition cursor-pointer shrink-0 shadow-xs"
               aria-label="Stop voice mode"
               title="Stop voice mode"
@@ -1140,7 +1151,8 @@ export default function App() {
               <X className="h-4 w-4" />
             </button>
             <button
-              type="submit"
+              type="button"
+              onClick={voice.finishListening}
               className="tw-btn-primary inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl text-sm font-extrabold cursor-pointer shrink-0"
               aria-label="Insert dictated text"
               title="Done dictating"
@@ -1193,8 +1205,9 @@ export default function App() {
               </button>
             ) : (
               <button
-                type="submit"
-                disabled={sending}
+                type="button"
+                onClick={handleStartVoiceCall}
+                disabled={sending || isTranscribing}
                 className="inline-flex w-[96px] h-9 items-center justify-center gap-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white disabled:opacity-40 text-sm font-extrabold transition cursor-pointer shrink-0 shadow-xs"
                 aria-label="Start live voice call with Genie"
                 title="Live voice call"
