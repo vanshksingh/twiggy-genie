@@ -5,7 +5,7 @@ This is the standalone AI chat and live voice service behind Twiggy Genie. It sh
 ## What It Does
 
 - **Streaming chat (`POST /api/genie/chat`):** Streams replies live from the AI model while sending real-time progress events for tool calls, dish cards, basket updates, retries, and approval prompts.
-- **Full-duplex voice calls (`POST /api/genie/realtime/token`):** Starts a live WebRTC voice session using OpenAI Realtime (`gpt-realtime-mini`) wired to all 8 MCP tools (plus order-history and end-call helpers), Latin-script Hinglish transcription (`gpt-4o-transcribe`), and natural `1.0` speaking speed.
+- **Full-duplex voice calls (`POST /api/genie/realtime/token`):** Starts a live WebRTC voice session using OpenAI Realtime (`gpt-realtime-mini`) wired to all 8 MCP tools (plus order-history and end-call helpers), Latin-script Hinglish transcription (`gpt-4o-transcribe`), and natural `1.0` speaking speed. Gives a short spoken confirmation and hangs up cleanly after `place_order` succeeds or on goodbye (waiting for audio completion), and tears down cleanly on logout or account switch.
 - **Voice message helpers:** Provides server-side speech-to-text fallback (`POST /api/genie/transcribe`) and natural read-aloud audio (`POST /api/genie/speak`, `Cedar` voice by default).
 - **MCP tool proxy (`POST /api/genie/mcp-call`):** Allowlisted bridge used by live voice calls to invoke the 8 Twiggy MCP tools and return clean dish cards for the UI.
 - **Order help chat (`POST /api/genie/support`):** Lightweight support assistant for quick order questions without calling ordering tools.

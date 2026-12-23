@@ -90,3 +90,4 @@ Saved separately in `backend/scripts/genie_eval_retry_19_29_34.json` after addin
 
 - **Retry `#19/#29/#34` subtotal:** **3 / 3 (100.0%)**, **0 violations**, `17,621` tokens, **`$0.000975`**.
 - **Latest-code coverage across all 40 unique intents:** **40 / 40 passing (100.0%, 0 constraint violations)**. All raw JSON output files in `backend/scripts/` remain preserved untouched.
+- **Note on current runtime config (PR #50):** All historical runs above were measured with `_MAX_GET_MENU_PER_TURN = 5` and `max_tool_turns = 10`. Current defaults are `_MAX_GET_MENU_PER_TURN = 10` and `max_tool_turns = 15` (so Genie explores more read-only menus automatically before asking the user); these higher limits have not been re-benchmarked to avoid unnecessary OpenAI API spend.
