@@ -149,10 +149,10 @@ Measured against the M6 requirements: **task success, constraint violations, ave
 
 | Model | Evaluation Set | Task Success | Constraint Violations | Avg Tool Calls | Avg Latency | Cost |
 | --- | --- | --- | --- | --- | --- | --- |
-| **`gpt-6-luna` (OpenAI)** | Full Genie agent (40 intents) | **100.0% (40/40)** | **0** | 5.70 | 8.71s | **`$0.024032`** (`$0.000601`/turn) |
+| **`gpt-6-luna` (OpenAI)** | Full Genie agent (40 intents) | **100.0% (40/40)** | **0** | 5.95 | 8.94s | **`$0.025443`** (`$0.000636`/turn) |
 | **`gpt-oss:20b` (Ollama)** | Inline MCP runner (25 intents) | **100.0% (25/25)** | **0** | 1.28 | 18.79s | `$0.00000` |
 
-- Raw result files are preserved in [backend/scripts/](backend/scripts/) (`genie_eval_results_gpt_6_luna.json`, `genie_eval_results_gpt_6_luna_36_40.json`, `genie_eval_retry_19_29_34.json`, and `eval_results_gpt_oss_20b.json`).
+- Raw result files are preserved in [backend/scripts/](backend/scripts/) (`genie_eval_results_gpt_6_luna.json`, `genie_eval_results_gpt_6_luna_36_40.json`, `genie_eval_retry_19_29_34_cap10.json`, and `eval_results_gpt_oss_20b.json`).
 - Full baselines, p50/p95 latencies, and pricing math live in [EVALUATION_REPORT.md](EVALUATION_REPORT.md).
 - Key eval fixes included removing an unrequested ₹30 delivery fee, tightening category-plus-budget search behavior, deferring fallback notes until after parallel tool responses finish, and capping redundant menu checks per turn.
 
