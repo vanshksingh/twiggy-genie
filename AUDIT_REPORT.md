@@ -12,7 +12,7 @@ Twiggy Genie implements the core India AI Open Round 2 contract across three dec
 
 During the audit and red-team pass, we inspected the full repository, scanned all **120 restaurants** and **3,000 dishes** in `twiggy_genie_v1/`, verified git history for secrets, tested `/mcp` live with an **official `mcp 2.4.0` Streamable HTTP `ClientSession`**, built the production frontend bundle, and added regression suites across **10 test files (50/50 passing)**.
 
-All code defects found during the initial Dec 22 audit (**F1-F6**) and subsequent security hardening (OAuth 2.1 + PKCE, server-side high-value approval binding ignoring caller `confirm_high_value`, address-override blocking, strict input validation, paid-endpoint auth, rate limiting, security headers, and cookie auto sign-in) have been **merged to `main` and deployed live**. Neon Postgres persistence, true upstream `provider_sse` streaming (**G1**), and all **40/40 unique `gpt-6-luna` intents** (**0 violations**) are verified. Only the 5-day commit history span (currently 3 days: Dec 21-23) remains pending ahead of submission.
+All code defects found during the initial Dec 22 audit (**F1-F6**) and subsequent security hardening (OAuth 2.1 + PKCE, server-side high-value approval binding ignoring caller `confirm_high_value`, address-override blocking, strict input validation, paid-endpoint auth, per-IP and SHA-256 per-token rate limiting with `TRUST_PROXY` / `x-vercel-forwarded-for`, security headers, cookie auto sign-in, floating bottom Slide-to-Approve pill, opt-in OpenAI `gpt-6-luna` sanitizer with hourly cap, and voice lifecycle fixes in PRs #51-#52) have been **merged to `main` and deployed live**. Neon Postgres persistence, true upstream `provider_sse` streaming (**G1**), and all **40/40 unique `gpt-6-luna` intents** (**0 violations**) are verified. The 5-day commit history (currently 3 days: Dec 21-23) and the remaining verification items in Section 6 remain pending ahead of submission.
 
 ---
 
@@ -73,7 +73,7 @@ Full scan of `twiggy_genie_v1/restaurants.json` (120 rows) and `twiggy_genie_v1/
 - **Frontend production build (`tsc -b && vite build`):** Passed (`740ms`, `dist secret hits: []`).
 - **Commit history dates:** `2026-12-21`, `2026-12-22`, `2026-12-23` (3 unique days so far; 5-day spread requires genuine commits on Dec 24-26, not fabricated history).
 - **Production DB persistence:** **Verified live** on Neon Postgres (`DATABASE_URL` injected in Vercel).
-- **Live deployment link (`https://twiggy-genie-pied.vercel.app`):** **Verified live** after PR #39 (`twiggy-genie-ekelizje8-lightning-5328.vercel.app`), including official Python MCP SDK full-loop test.
+- **Live deployment link (`https://twiggy-genie-pied.vercel.app`):** **Verified live** through **PR #52** (GitHub `main` deployment `f5d2e75`), including official Python MCP SDK full-loop test.
 
 ---
 

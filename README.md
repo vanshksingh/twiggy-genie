@@ -128,7 +128,7 @@ Then add the server to your MCP client config (for local dev, use `http://127.0.
 - [x] **G3 · Live order tracking:** Status updates push automatically to the app as the order progresses.
 
 ### Bonus (B1 to B4)
-- [x] **B1 · Voice ordering:** Full-duplex live voice call with a floating Genie, animated voice bars, ready chime, Latin-script Hinglish transcription, direct MCP tool calling, automatic hang-up on goodbye, a separate dictation mic, and natural voice read-aloud (`Cedar`).
+- [x] **B1 · Voice ordering:** Full-duplex live voice call with a floating Genie, animated voice bars, ready chime, Latin-script Hinglish transcription, direct MCP tool calling, audio-aware automatic hang-up after order confirmation or goodbye, clean call teardown on logout/account switch, a separate dictation mic (decoupled from Speak), and natural voice read-aloud (`Cedar`).
 - [x] **B2 · Hinglish:** Understood primarily by the AI model, backed by a deterministic normalizer so negations, allergies, budgets, and quantities are never dropped.
 - [x] **B3 · Group orders:** Shared invite links with per-friend diet and allergy checks, live updates, and Host Mode to hide prices from guests on the server.
 - [x] **B4 · Contextual suggestions:** Time-of-day and weather-aware picks powered by Open-Meteo.
@@ -174,22 +174,22 @@ Measured against the M6 requirements: **task success, constraint violations, ave
 
 ## Run Locally
 
-Copy `.env.example` inside [backend](backend/.env.example), [genie](genie/.env.example), and [frontend](frontend/.env.example), then start each service:
+Copy `.env.example` inside [backend](backend/.env.example), [genie](genie/.env.example), and [frontend](frontend/.env.example), then start each service in its own terminal from the repo root:
 
 ```bash
-# 1. Core API & MCP Server (port 8000)
+# Terminal 1: Core API & MCP Server (port 8000, from repo root)
 cd backend
 cp .env.example .env
 uv venv && uv pip install -e ".[dev]"
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# 2. Genie Agent (port 8001)
+# Terminal 2: Genie Agent (port 8001, from repo root)
 cd genie
 cp .env.example .env
 uv venv && uv pip install -e .
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001
 
-# 3. Web App (port 5173)
+# Terminal 3: Web App (port 5173, from repo root)
 cd frontend
 npm install
 npm run dev -- --host 127.0.0.1 --port 5173
