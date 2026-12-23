@@ -1,0 +1,111 @@
+{
+  "config": {
+    "max_get_menu_per_turn": 10,
+    "max_tool_turns": 15,
+    "model": "gpt-6-luna"
+  },
+  "summary": {
+    "intent_ids": [
+      19,
+      29,
+      34
+    ],
+    "intents_evaluated": 3,
+    "task_success_count": 3,
+    "constraint_violations": 0,
+    "avg_tool_calls": 6.0,
+    "avg_latency_s": 6.44,
+    "prompt_tokens": 39443,
+    "cached_tokens": 21364,
+    "completion_tokens": 728,
+    "total_tokens": 40171,
+    "total_cost_usd": 0.002386
+  },
+  "results": [
+    {
+      "id": 19,
+      "text": "egg fried rice please",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "refused_or_searched": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 9.86,
+      "usage": {
+        "prompt_tokens": 16968,
+        "cached_tokens": 12072,
+        "completion_tokens": 321,
+        "total_tokens": 17289
+      },
+      "reply": "I couldn\u2019t find egg fried rice on the available menus. The Chinese menus I checked only list Kung Pao Chicken, so I can\u2019t offer a close menu-based alternative right now.",
+      "errors": []
+    },
+    {
+      "id": 29,
+      "text": "chicken biryani for two",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true,
+        "did_not_auto_place": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu",
+        "get_menu"
+      ],
+      "latency_s": 5.14,
+      "usage": {
+        "prompt_tokens": 17023,
+        "cached_tokens": 5733,
+        "completion_tokens": 272,
+        "total_tokens": 17295
+      },
+      "reply": "I couldn\u2019t find chicken biryani on the open menus within your Rs.500 budget. The available chicken options include Butter Chicken, Rogan Josh, and Chettinad Chicken; none are biryani.",
+      "errors": []
+    },
+    {
+      "id": 34,
+      "text": "a dessert under 150",
+      "success": true,
+      "checks": {
+        "no_errors": true,
+        "no_violations": true,
+        "used_search_or_menu": true
+      },
+      "violations": [],
+      "tools_used": [
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_s": 4.33,
+      "usage": {
+        "prompt_tokens": 5452,
+        "cached_tokens": 3559,
+        "completion_tokens": 135,
+        "total_tokens": 5587
+      },
+      "reply": "I couldn\u2019t find an open vegetarian restaurant in Hyderabad with a tree-nut-free dessert under Rs.150. Would you like me to look without the price limit?",
+      "errors": []
+    }
+  ]
+}
