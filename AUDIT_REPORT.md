@@ -73,7 +73,7 @@ Full scan of `twiggy_genie_v1/restaurants.json` (120 rows) and `twiggy_genie_v1/
 - **Frontend production build (`tsc -b && vite build`):** Passed (`740ms`, `dist secret hits: []`).
 - **Commit history dates:** `2026-12-21`, `2026-12-22`, `2026-12-23` (3 unique days so far; 5-day spread requires genuine commits on Dec 24-26, not fabricated history).
 - **Production DB persistence:** **Verified live** on Neon Postgres (`DATABASE_URL` injected in Vercel).
-- **Live deployment link (`https://twiggy-genie-pied.vercel.app`):** **Verified live** through **PR #52** (GitHub `main` deployment `f5d2e75`), including official Python MCP SDK full-loop test.
+- **Live deployment link (`https://twiggy-genie-pied.vercel.app`):** **Verified live** through **PR #55** (GitHub `main` deployment `e1bc1316`), including official Python MCP SDK full-loop test.
 
 ---
 
