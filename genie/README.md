@@ -19,7 +19,7 @@ This is the standalone AI chat and live voice service behind Twiggy Genie. It sh
 ## Safety & Reliability
 
 - **Auth before paid calls:** Verifies every user's bearer token against the backend before calling OpenAI, blocking forged or expired tokens with `401`.
-- **Rate limits & security headers:** Applies per-IP and per-token (SHA-256 hashed) rate limits with `Retry-After` headers and sends standard security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` in production).
+- **Rate limits & security headers:** Applies per-IP and per-token (SHA-256 hashed) rate limits with trusted-proxy IP handling (`x-vercel-forwarded-for` on Vercel, `TRUST_PROXY=1` elsewhere) and `Retry-After` headers, plus standard security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` in production).
 - **Clean errors:** Logs raw upstream provider errors on the server and never exposes them to clients.
 - **Grounded responses:** Tracks valid restaurant and dish IDs across turns, blocks fake "order placed" claims if no order was placed, caps repeated menu lookups, handles parallel tool calls cleanly, and reports real token usage for cost tracking.
 

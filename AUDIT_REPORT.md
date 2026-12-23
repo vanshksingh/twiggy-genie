@@ -10,7 +10,7 @@
 
 Twiggy Genie implements the core India AI Open Round 2 contract across three decoupled services (`backend/`, `genie/`, `frontend/`), enforcing dietary, allergen, closed-restaurant, budget/high-value (`> Rs.2,000`), delivery-address, and confirmation-ID rules in deterministic backend code rather than relying solely on system prompts.
 
-During the audit and red-team pass, we inspected the full repository, scanned all **120 restaurants** and **3,000 dishes** in `twiggy_genie_v1/`, verified git history for secrets, tested `/mcp` live with an **official `mcp 2.4.0` Streamable HTTP `ClientSession`**, built the production frontend bundle, and added regression suites across **10 test files (47/47 passing)**.
+During the audit and red-team pass, we inspected the full repository, scanned all **120 restaurants** and **3,000 dishes** in `twiggy_genie_v1/`, verified git history for secrets, tested `/mcp` live with an **official `mcp 2.4.0` Streamable HTTP `ClientSession`**, built the production frontend bundle, and added regression suites across **10 test files (49/49 passing)**.
 
 All code defects found during the initial Dec 22 audit (**F1-F6**) and subsequent security hardening (OAuth 2.1 + PKCE, server-side high-value approval binding ignoring caller `confirm_high_value`, address-override blocking, strict input validation, paid-endpoint auth, rate limiting, security headers, and cookie auto sign-in) have been **merged to `main` and deployed live**. Neon Postgres persistence, true upstream `provider_sse` streaming (**G1**), and all **40/40 unique `gpt-6-luna` intents** (**0 violations**) are verified. Only the 5-day commit history span (currently 3 days: Dec 21-23) remains pending ahead of submission.
 
