@@ -785,6 +785,29 @@ def _approval_to_out(db: Session, approval: PendingApproval) -> ApprovalOut:
     )
 
 
+def list_pending_approvals(db: Session, user: User) -> list[ApprovalOut]:
+    now = datetime.now(timezone.utc)
+    rows = (
+        db.query(PendingApproval)
+        .filter(PendingApproval.user_id == user.id, PendingApproval.status == "PENDING")
+        .order_by(PendingApproval.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    out: list[ApprovalOut] = []
+    dirty = False
+    for row in rows:
+        exp = ensure_utc(row.expires_at)
+        if exp is None or exp <= now:
+            row.status = "EXPIRED"
+            dirty = True
+            continue
+        out.append(_approval_to_out(db, row))
+    if dirty:
+        db.commit()
+    return out
+
+
 def get_approval(db: Session, user: User, approval_id: str) -> ApprovalOut:
     approval = db.get(PendingApproval, approval_id.strip())
     if not approval or approval.user_id != user.id:

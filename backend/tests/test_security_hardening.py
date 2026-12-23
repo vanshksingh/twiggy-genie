@@ -38,7 +38,8 @@ def test_sliding_window_limiter_blocks_burst_and_isolates_ips():
     assert other_allowed is True
 
 
-def test_auth_login_endpoint_enforces_429(sc: TestClient):
+def test_auth_login_endpoint_enforces_429(sc: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("TRUST_PROXY", "1")
     fake_ip = "203.0.113.99"
     headers = {"X-Forwarded-For": fake_ip}
     last = None
@@ -90,6 +91,9 @@ def test_approval_page_cookie_auto_signin_and_demo_preserve_session(sc: TestClie
         headers={"X-Forwarded-For": "198.51.100.11"},
     )
     assert r_login2.status_code == 200
+    r_apr_list = sc.get("/api/approvals")
+    assert r_apr_list.status_code == 200
+    assert any(a["approval_id"] == apr_id for a in r_apr_list.json())
     r_apr = sc.get(f"/api/approvals/{apr_id}")
     assert r_apr.status_code == 200
     assert r_apr.json()["status"] == "PENDING"
@@ -112,8 +116,9 @@ def test_approval_page_cookie_auto_signin_and_demo_preserve_session(sc: TestClie
     assert sc.get("/api/auth/me").status_code == 401
 
 
-def test_mcp_per_token_rate_limit_blocks_rotating_ips(sc: TestClient):
+def test_mcp_per_token_rate_limit_blocks_rotating_ips(sc: TestClient, monkeypatch: pytest.MonkeyPatch):
     """Rotating X-Forwarded-For IPs with the same bearer token still hits the per-token 429 limit."""
+    monkeypatch.setenv("TRUST_PROXY", "1")
     token = "rate-limit-test-token-same-bearer-xyz"
     last = None
     for i in range(121):
@@ -132,4 +137,24 @@ def test_mcp_per_token_rate_limit_blocks_rotating_ips(sc: TestClient):
     assert last.headers.get("x-ratelimit-scope") == "token"
     assert last.headers.get("x-ratelimit-limit") == "120"
     assert int(last.headers.get("retry-after", "0")) >= 1
+
+
+def test_forwarded_ip_ignored_without_trust_proxy(monkeypatch: pytest.MonkeyPatch):
+    from types import SimpleNamespace
+    from app.rate_limit import get_client_ip
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("TRUST_PROXY", raising=False)
+    req = SimpleNamespace(
+        headers={"x-forwarded-for": "1.2.3.4", "x-real-ip": "5.6.7.8"},
+        client=SimpleNamespace(host="127.0.0.1"),
+    )
+    assert get_client_ip(req) == "127.0.0.1"
+
+    monkeypatch.setenv("VERCEL", "1")
+    req_v = SimpleNamespace(
+        headers={"x-vercel-forwarded-for": "203.0.113.5", "x-forwarded-for": "1.2.3.4"},
+        client=SimpleNamespace(host="127.0.0.1"),
+    )
+    assert get_client_ip(req_v) == "203.0.113.5"
 

@@ -11,6 +11,8 @@ const HYPE_PHRASES = [
 
 interface SlideToOrderProps {
   label?: string;
+  doneLabel?: string;
+  hypePhrases?: string[];
   disabled?: boolean;
   muted?: boolean;
   onComplete: () => void;
@@ -18,6 +20,8 @@ interface SlideToOrderProps {
 
 export function SlideToOrder({
   label = 'Slide to place order',
+  doneLabel = 'Placing order...',
+  hypePhrases = HYPE_PHRASES,
   disabled = false,
   muted = false,
   onComplete,
@@ -29,8 +33,8 @@ export function SlideToOrder({
   const [done, setDone] = useState(false);
 
   const hypeText = useMemo(
-    () => HYPE_PHRASES[Math.floor(Math.random() * HYPE_PHRASES.length)],
-    [],
+    () => hypePhrases[Math.floor(Math.random() * hypePhrases.length)],
+    [hypePhrases],
   );
 
   const handleSize = 42; // px
@@ -183,7 +187,7 @@ export function SlideToOrder({
       {/* Completed state (never shown on muted/older cards) */}
       {done && !muted && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[13px] font-black text-white leading-none gap-1.5">
-          <Check className="h-4 w-4 stroke-[3]" /> Placing order...
+          <Check className="h-4 w-4 stroke-[3]" /> {doneLabel}
         </div>
       )}
 

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, streamGenieChat, subscribeSSE } from './api';
 import { getDemoSeedThreads } from './demoChats';
+import { PendingApprovalPill } from './components/PendingApprovalPill';
 import { useRealtimeVoiceCall } from './hooks/useRealtimeVoiceCall';
 import { useVoiceMode } from './hooks/useVoiceMode';
 import { AuthModal } from './components/AuthModal';
@@ -203,6 +204,15 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [supportOrder, setSupportOrder] = useState<OrderRecord | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState<Array<{
+    approval_id: string;
+    total: number;
+    expires_at?: string;
+    restaurant_name?: string;
+    delivery_address?: string;
+    items?: Array<{ dish_name?: string; dish_id?: string; quantity?: number }>;
+  }>>([]);
+  const [approvalBusyId, setApprovalBusyId] = useState<string | null>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const [bannerExpandedManual, setBannerExpandedManual] = useState(false);
   const [newChatSeed, setNewChatSeed] = useState(() => Math.floor(Math.random() * 1000));
@@ -515,6 +525,44 @@ export default function App() {
     ).catch(() => undefined);
     return () => ctrl.abort();
   }, [activeOrder?.order_id, activeOrder?.status, token]);
+
+  useEffect(() => {
+    if (!token || !user) {
+      setPendingApprovals([]);
+      return;
+    }
+    let cancelled = false;
+    const loadApprovals = async () => {
+      try {
+        const list = await apiFetch<typeof pendingApprovals>('/api/approvals', {}, token);
+        if (!cancelled) setPendingApprovals(Array.isArray(list) ? list : []);
+      } catch {
+        // Ignore transient polling failures
+      }
+    };
+    void loadApprovals();
+    const timer = window.setInterval(loadApprovals, 10000);
+    window.addEventListener('focus', loadApprovals);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', loadApprovals);
+    };
+  }, [token, user?.id]);
+
+  const handleApprovalDecision = async (approvalId: string, decision: 'approve' | 'reject') => {
+    if (!token) return;
+    setApprovalBusyId(approvalId);
+    try {
+      await apiFetch(`/api/approvals/${approvalId}/${decision}`, { method: 'POST' }, token);
+      setPendingApprovals((prev) => prev.filter((a) => a.approval_id !== approvalId));
+    } catch {
+      const list = await apiFetch<typeof pendingApprovals>('/api/approvals', {}, token).catch(() => []);
+      setPendingApprovals(Array.isArray(list) ? list : []);
+    } finally {
+      setApprovalBusyId(null);
+    }
+  };
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1509,6 +1557,13 @@ export default function App() {
             <a href="/onboarding/allergens" className="underline font-bold text-amber-900">Confirm</a>
           </div>
         )}
+
+        {/* Pending External MCP High-Value Order Approvals (always floats cleanly above composer) */}
+        <PendingApprovalPill
+          approvals={pendingApprovals}
+          busyId={approvalBusyId}
+          onDecision={handleApprovalDecision}
+        />
 
         {/* Unified animated chat shell: hero collapses smoothly & SAME composer glides to bottom */}
         <div className="relative z-10 flex-1 min-h-0 flex flex-col">

@@ -618,6 +618,11 @@ def get_suggestions(
 # ---------- Human Approval / MCP URL-Mode Elicitation ----------
 
 
+@app.get("/api/approvals", response_model=list[ApprovalOut])
+def list_approvals(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return commerce.list_pending_approvals(db, user)
+
+
 @app.get("/api/approvals/{approval_id}", response_model=ApprovalOut)
 def get_approval(approval_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return commerce.get_approval(db, user, approval_id=approval_id)
