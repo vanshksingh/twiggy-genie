@@ -21,7 +21,7 @@ class GenieSettings(BaseSettings):
         "Speak clearly at a brisk pace and pronounce Indian dish names naturally."
     )
     cors_origins: str = "*"
-    max_tool_turns: int = 10
+    max_tool_turns: int = 15
 
 
 @lru_cache

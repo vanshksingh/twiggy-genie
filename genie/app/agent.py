@@ -40,7 +40,7 @@ def _session_key(token: str, conversation_id: str = "default") -> str:
 
 
 _MAX_SESSION_ENTRIES = 500
-_MAX_GET_MENU_PER_TURN = 5
+_MAX_GET_MENU_PER_TURN = 10
 
 
 def _get_session(token: str, conversation_id: str = "default") -> dict[str, Any]:
