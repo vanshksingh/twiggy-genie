@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Restaurant, RestaurantDescription, utcnow
-from app.sanitization.classifier import classify_with_contextless_llm
+from app.sanitization.classifier import classify_with_contextless_llm, resolve_sanitizer_config
 from app.sanitization.normalizer import compute_source_hash, normalize_and_prescreen
 from app.sanitization.schemas import PROMPT_VERSION, SanitizationResult
 from app.sanitization.validator import validate_llm_output
@@ -21,7 +21,7 @@ def sanitize_description(
     normalized, pre_removed, pre_suspicious = normalize_and_prescreen(description or "")
 
     if use_llm:
-        effective_model = model_name or "qwen2.5:1.5b"
+        _, effective_model = resolve_sanitizer_config(model_name)
         try:
             llm_out = classify_with_contextless_llm(description, model_name=effective_model)
             return validate_llm_output(
