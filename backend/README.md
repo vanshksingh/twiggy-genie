@@ -10,7 +10,7 @@ This is the main backend service for Twiggy Genie. It runs the food ordering API
 - **Remote MCP server (`/mcp`):** Stateless Streamable HTTP endpoint exposing the exact 8 required tools, plus two read-only MCP resources (`twiggy://preferences` and `twiggy://suggestions`) for bonus features.
 - **Safety rules in code:** Hard backend checks for diet, allergies, budget, closed restaurants, silent delivery-address overrides, and orders over ₹2,000 (which require explicit human approval through `/approve/{id}`, never a tool boolean).
 - **Prompt-injection sanitizer:** Cleans malicious restaurant and dish descriptions at load time, stores original and sanitized copies separately, and fails closed if anything looks unsafe.
-- **Rate limits & security headers:** Sliding-window per-IP and per-token (SHA-256 hashed) rate limiting with `Retry-After` responses plus standard browser security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` in production).
+- **Rate limits & security headers:** Sliding-window per-IP and per-token (SHA-256 hashed) rate limiting with trusted-proxy IP handling (`x-vercel-forwarded-for` on Vercel, `TRUST_PROXY=1` elsewhere) and `Retry-After` responses, plus standard browser security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` in production).
 - **Database:** Neon Postgres in production (via `DATABASE_URL`) and SQLite for local development. Auto-seeds the dataset and 3 demo accounts (each with 6 delivered orders across 3 safe restaurants).
 
 ## Run Locally
@@ -30,14 +30,14 @@ uv venv && uv pip install -e ".[dev]"
 | Auth & profile | `POST /api/eval/token`, `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PUT /api/auth/profile` |
 | OAuth 2.1 | `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-authorization-server`, `POST /oauth/register`, `GET/POST /oauth/authorize`, `POST /oauth/token` |
 | MCP server | `POST /mcp` (Streamable HTTP, Bearer token, exact 8 tools) |
-| Approval & allergies | `GET /approve/{id}`, `GET /onboarding/allergens`, `GET/POST /api/approvals/{id}/*` |
+| Approval & allergies | `GET /api/approvals`, `GET /approve/{id}`, `GET /onboarding/allergens`, `GET/POST /api/approvals/{id}/*` |
 | Ordering | `GET /api/restaurants`, `GET /api/restaurants/{id}/menu`, `/api/cart/*`, `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/cancel` |
 | Bonus features | `GET /api/orders/{id}/events` (live tracking), `GET /api/preferences/summary` (usuals), `GET /api/suggestions` (time/weather), `/api/groups/*` (group orders) |
 
 ## Tests & Evaluations
 
 ```bash
-# Run all 48 tests across 10 suites
+# Run all 49 tests across 10 suites
 cd backend
 for f in tests/test_*.py; do
   .venv/bin/pytest "$f" -q || exit 1
