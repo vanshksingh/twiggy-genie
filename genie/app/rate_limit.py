@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import threading
 import time
@@ -9,14 +10,14 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-# Strict per-IP rate limits on paid OpenAI / Genie endpoints to prevent credit drain and abuse.
-_GENIE_RULES: tuple[tuple[str, set[str] | None, str, int, int], ...] = (
-    ("/api/genie/realtime/token", {"POST"}, "realtime_token", 8, 60),
-    ("/api/genie/chat", {"POST"}, "chat", 25, 60),
-    ("/api/genie/speak", {"POST"}, "speak", 30, 60),
-    ("/api/genie/transcribe", {"POST"}, "transcribe", 20, 60),
-    ("/api/genie/support", {"POST"}, "support", 15, 60),
-    ("/api/genie/mcp-call", {"POST"}, "mcp_call", 90, 60),
+# Strict per-IP and per-token rate limits on paid OpenAI / Genie endpoints to prevent credit drain and abuse.
+_GENIE_RULES: tuple[tuple[str, set[str] | None, str, int, int, int], ...] = (
+    ("/api/genie/realtime/token", {"POST"}, "realtime_token", 8, 8, 60),
+    ("/api/genie/chat", {"POST"}, "chat", 25, 25, 60),
+    ("/api/genie/speak", {"POST"}, "speak", 30, 30, 60),
+    ("/api/genie/transcribe", {"POST"}, "transcribe", 20, 20, 60),
+    ("/api/genie/support", {"POST"}, "support", 15, 15, 60),
+    ("/api/genie/mcp-call", {"POST"}, "mcp_call", 90, 90, 60),
 )
 
 _MAX_TRACKED_KEYS = 5000
@@ -71,12 +72,24 @@ def get_client_ip(request: Request) -> str:
     return (request.client.host if request.client else "unknown")[:64]
 
 
-def _match_rule(path: str, method: str) -> tuple[str, int, int] | None:
+def get_token_hash(request: Request) -> str | None:
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        tok = auth[7:].strip()
+        if tok:
+            return hashlib.sha256(tok.encode("utf-8")).hexdigest()[:16]
+    cookie_tok = request.cookies.get("twiggy_session")
+    if cookie_tok:
+        return hashlib.sha256(cookie_tok.encode("utf-8")).hexdigest()[:16]
+    return None
+
+
+def _match_rule(path: str, method: str) -> tuple[str, int, int, int] | None:
     if method == "OPTIONS" or path in ("/health", "/api/genie/health"):
         return None
-    for prefix, methods, bucket, limit, window in _GENIE_RULES:
+    for prefix, methods, bucket, ip_limit, token_limit, window in _GENIE_RULES:
         if path.startswith(prefix) and (methods is None or method in methods):
-            return bucket, limit, window
+            return bucket, ip_limit, token_limit, window
     return None
 
 
@@ -94,9 +107,19 @@ class SecurityAndRateLimitMiddleware(BaseHTTPMiddleware):
         if os.getenv("DISABLE_RATE_LIMIT") != "1":
             rule = _match_rule(request.url.path, request.method)
             if rule is not None:
-                bucket, limit, window = rule
+                bucket, ip_limit, token_limit, window = rule
                 client_ip = get_client_ip(request)
-                allowed, remaining, retry_after = _limiter.allow(f"{bucket}:{client_ip}", limit, window)
+                allowed, _, retry_after = _limiter.allow(f"{bucket}:ip:{client_ip}", ip_limit, window)
+                limit_hit = ip_limit
+                scope = "ip"
+                if allowed:
+                    tok_hash = get_token_hash(request)
+                    if tok_hash is not None:
+                        allowed, _, retry_after = _limiter.allow(
+                            f"{bucket}:tok:{tok_hash}", token_limit, window
+                        )
+                        limit_hit = token_limit
+                        scope = "token"
                 if not allowed:
                     resp = JSONResponse(
                         status_code=429,
@@ -104,11 +127,13 @@ class SecurityAndRateLimitMiddleware(BaseHTTPMiddleware):
                             "error": "RATE_LIMIT_EXCEEDED",
                             "message": f"Too many requests. Please retry in {retry_after} seconds.",
                             "retry_after": retry_after,
+                            "scope": scope,
                         },
                         headers={
                             "Retry-After": str(retry_after),
-                            "X-RateLimit-Limit": str(limit),
+                            "X-RateLimit-Limit": str(limit_hit),
                             "X-RateLimit-Remaining": "0",
+                            "X-RateLimit-Scope": scope,
                         },
                     )
                     _apply_security_headers(resp.headers)
